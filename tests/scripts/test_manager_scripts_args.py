@@ -3423,6 +3423,7 @@ def test_netbird_routing_peer_uses_pinned_image_tag():
     pinned_match = re.search(r"^PINNED_NETBIRD_VERSION=(\S+)$", pinned_defaults_text, re.M)
 
     assert pinned_match
+    assert re.fullmatch(r"\d+\.\d+\.\d+", pinned_match.group(1))
     assert "__NETBIRD_VERSION__" not in deployment_text
     assert f"image: netbirdio/netbird:{pinned_match.group(1)}" in deployment_text
     assert f"image: netbirdio/netbird:{pinned_match.group(1)}" in termix_deployment_text
