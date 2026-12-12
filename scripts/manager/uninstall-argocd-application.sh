@@ -368,7 +368,7 @@ case "$APP_NAME" in
   n8n|immich|nextcloud|audiobookshelf|karakeep|outline|openwebui|hedgedoc|paperless|penpot|vaultwarden|jitsi|opencloud|zulip|pixelfed|headlamp|twinbox-portal)
     needs_authentik_cleanup=true
     ;;
-  grafana|loki)
+  grafana|loki|prometheus)
     needs_authentik_cleanup=true
     ;;
 esac
@@ -412,6 +412,12 @@ case "$APP_NAME" in
     delete_authentik_provider_by_name "Grafana"
     delete_authentik_application_by_slug "grafana"
     delete_openbao_global_secret "grafana-oidc"
+    ;;
+  prometheus)
+    delete_authentik_policy_binding_for_application_group "prometheus" "admins"
+    remove_provider_from_embedded_outpost "Prometheus"
+    delete_authentik_provider_by_name "Prometheus"
+    delete_authentik_application_by_slug "prometheus"
     ;;
   loki)
     delete_authentik_policy_binding_for_application_group "loki" "admins"

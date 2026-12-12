@@ -40,7 +40,7 @@ def test_mailu_optional_appset_uses_pinned_mailu_chart():
 
 def test_mailu_values_keep_mail_ports_internal_and_set_resources():
     values = _load_yaml(REPO_ROOT / "gitops" / "values" / "mailu.yaml")
-    assert values["mailuVersion"] == "2024.06.52"
+    assert values["mailuVersion"] == "2024.06.79"
     assert values["ingress"]["enabled"] is False
     assert values["ingress"]["tlsFlavorOverride"] == "mail"
     assert values["front"]["hostPort"]["enabled"] is False

@@ -50,6 +50,8 @@ bash "$WORKSPACE_ROOT/scripts/manager/apply-argocd-application.sh" \
   --application "metrics-server" \
   --skip-namespace-baseline
 
+WORKSPACE_ROOT="$WORKSPACE_ROOT" bash "$WORKSPACE_ROOT/scripts/manager/setup-prometheus-authentik.sh" "$public_zone_name"
+
 sed "s/__ZONE_NAME__/${public_zone_name}/g" "$manifest_path" >"$rendered_manifest"
 bash "$WORKSPACE_ROOT/scripts/manager/apply-argocd-application.sh" \
   --manifest "$rendered_manifest" \

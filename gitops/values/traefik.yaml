@@ -1,3 +1,6 @@
+image:
+  tag: v3.7.22
+
 deployment:
   replicas: 2
 

@@ -3,6 +3,8 @@ FROM python:3.15-slim-bookworm
 ARG TARGETARCH=amd64
 # renovate: depName=coder/code-server
 ARG CODE_SERVER_VERSION=4.145.2
+ARG CROSS_SPAWN_VERSION=7.1.2
+ARG CROSS_SPAWN_SHA512=f013cadabfac2960bcb038a74702f0ac532ada55d3041c33618101f4b882ce77ccbab3a2e053af41f96add738b186f873dd3125697be93fb3debe02d0c43a03e
 ARG SHELL_QUOTE_VERSION=1.11.0
 ARG SHELL_QUOTE_SHA512=25dc433c3d03053caed3ca6ad243c2d3148d7adfeab14d3ba93e88b17d404bca0ed8808d458e2574d6bc38023a3eec001fcb46de5c4485baa6ca9e03c38d37ea
 # renovate: depName=kubernetes/kubernetes
@@ -70,6 +72,15 @@ RUN npx playwright install --with-deps chromium \
     -o /tmp/code-server.deb \
   && apt-get install -y --no-install-recommends /tmp/code-server.deb \
   && rm -f /tmp/code-server.deb \
+  && npm pack "cross-spawn@${CROSS_SPAWN_VERSION}" --pack-destination /tmp \
+  && archive="/tmp/cross-spawn-${CROSS_SPAWN_VERSION}.tgz" \
+  && echo "${CROSS_SPAWN_SHA512}  $archive" | sha512sum -c - \
+  && for pkg in $(find /usr/lib/code-server /usr/lib/node_modules /opt/twinbox/dev-tools -path '*/cross-spawn/package.json'); do \
+       if [ "$(node -p "require('$pkg').version")" = 7.0.6 ]; then \
+         tar -xzf "$archive" --strip-components=1 -C "$(dirname "$pkg")" || exit 1; \
+       fi; \
+     done \
+  && rm -f "$archive" \
   && npm pack "shell-quote@${SHELL_QUOTE_VERSION}" --pack-destination /tmp \
   && echo "${SHELL_QUOTE_SHA512}  /tmp/shell-quote-${SHELL_QUOTE_VERSION}.tgz" | sha512sum -c - \
   && rm -rf /usr/lib/code-server/lib/vscode/node_modules/shell-quote \

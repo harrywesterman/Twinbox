@@ -3,7 +3,7 @@ controllers:
     containers:
       main:
         image:
-          tag: v3.3.6
+          tag: v3.4.2
         env:
           DB_HOSTNAME: immich-db-pooler-rw-session.databases.svc.cluster.local
           DB_PORT: "5432"

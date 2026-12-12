@@ -21,11 +21,16 @@ def test_debian_minizip_exception_is_exact_and_expires():
         "installedVersion": "1:1.2.13.dfsg-1",
     }
     bookworm = {"family": "debian", "name": "12.15"}
-    assert assess(finding, bookworm, rules)["status"] == "not_affected"
+    valid_at = datetime(2026, 11, 1, tzinfo=UTC)
+    assert assess(finding, bookworm, rules, valid_at)["status"] == "not_affected"
     assert (
-        assess({**finding, "packageName": "minizip"}, bookworm, rules)["status"] == "needs_review"
+        assess({**finding, "packageName": "minizip"}, bookworm, rules, valid_at)["status"]
+        == "needs_review"
     )
-    assert assess(finding, {"family": "debian", "name": "13"}, rules)["status"] == "needs_review"
+    assert (
+        assess(finding, {"family": "debian", "name": "13"}, rules, valid_at)["status"]
+        == "needs_review"
+    )
     assert (
         assess(finding, bookworm, rules, datetime(2026, 12, 1, tzinfo=UTC))["status"]
         == "needs_review"
@@ -76,11 +81,16 @@ def test_complete_report_preserves_targets_and_all_severities(tmp_path):
                 }
             )
         )
+    # Keep the fixture independent of the expiry of real production exceptions.
+    fixture = json.loads((ROOT / "config/security/assessment-rules.json").read_text())
+    fixture["rules"][0]["expiresAt"] = "9999-12-31T00:00:00Z"
+    rules_path = tmp_path / "fixture-rules.json"
+    rules_path.write_text(json.dumps(fixture))
     report = build_report(
         tmp_path,
         run_id="42",
         commit_sha="b" * 40,
-        rules_path=ROOT / "config/security/assessment-rules.json",
+        rules_path=rules_path,
     )
     assert len(report["images"]) == 7
     assert report["images"][5]["publishedRef"].endswith(

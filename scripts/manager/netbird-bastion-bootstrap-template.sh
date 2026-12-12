@@ -361,6 +361,7 @@ dns_api_token = creds.get("DNS_API_TOKEN", "")
 dns_api_secret = creds.get("DNS_API_SECRET", "")
 
 traefik = services.get("traefik", {})
+traefik["image"] = "traefik:v3.7.22"
 
 # Add DNS-01 challenge arguments to traefik command
 command = traefik.get("command", [])

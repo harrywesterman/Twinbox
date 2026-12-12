@@ -48,6 +48,8 @@ def test_dev_workspace_image_contains_browser_agent_tooling():
     assert 'npm pack "shell-quote@${SHELL_QUOTE_VERSION}" --pack-destination /tmp' in text
     assert "sha512sum -c -" in text
     assert 'tar -xzf "/tmp/shell-quote-${SHELL_QUOTE_VERSION}.tgz" --strip-components=1' in text
+    assert "ARG CROSS_SPAWN_VERSION=7.1.2" in text
+    assert 'echo "${CROSS_SPAWN_SHA512}  $archive" | sha512sum -c -' in text
     assert "/usr/lib/code-server/lib/vscode/node_modules/shell-quote" in text
     assert "kubectl" in text
     assert "helm-${HELM_VERSION}-linux-${TARGETARCH}.tar.gz" in text

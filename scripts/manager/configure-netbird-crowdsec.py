@@ -18,7 +18,7 @@ from pathlib import Path
 import yaml
 
 CROWDSEC_IMAGE = "crowdsecurity/crowdsec:v1.8.1"
-TRAEFIK_IMAGE = "traefik:v3.7.14"
+TRAEFIK_IMAGE = "traefik:v3.7.22"
 BOUNCER_PLUGIN_VERSION = "v1.7.1"
 COLLECTIONS = (
     "crowdsecurity/linux crowdsecurity/appsec-virtual-patching crowdsecurity/appsec-generic-rules"

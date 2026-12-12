@@ -4033,8 +4033,26 @@ def test_prometheus_values_enable_crd_upgrade_job_for_both_profiles():
         assert values["crds"]["upgradeJob"]["forceConflicts"] is True
 
 
+def test_security_image_versions():
+    assert yaml.safe_load(TRAEFIK_VALUES.read_text())["image"]["tag"] == "v3.7.22"
+    assert yaml.safe_load(GRAFANA_VALUES.read_text())["image"]["tag"] == "12.4.17"
+    values = yaml.safe_load((REPO_ROOT / "gitops/values/immich.yaml").read_text())
+    assert values["controllers"]["main"]["containers"]["main"]["image"]["tag"] == "v3.4.2"
+    for script in ("netbird-bastion-bootstrap-template.sh", "configure-netbird-crowdsec.py"):
+        assert "traefik:v3.7.22" in (REPO_ROOT / "scripts/manager" / script).read_text()
+
+
 def test_prometheus_ingressroute_exposes_ui():
     text = PROMETHEUS_INGRESSROUTE.read_text(encoding="utf-8")
+    middleware, public, netbird = yaml.safe_load_all(text)
+    assert middleware["spec"]["forwardAuth"]["address"].endswith("/auth/traefik")
+    for route in (public, netbird):
+        assert route["spec"]["routes"][0]["middlewares"] == [
+            {"name": middleware["metadata"]["name"]}
+        ]
+    setup = (REPO_ROOT / "scripts/manager/setup-prometheus-authentik.sh").read_text()
+    assert "authentik_find_group_id admins" in setup
+    assert setup.index("/policies/bindings/") < setup.index("/outposts/instances/")
     assert "kind: IngressRoute" in text
     assert "Host(`prometheus.__ZONE_NAME__`)" in text
     assert "prometheus-operated" in text

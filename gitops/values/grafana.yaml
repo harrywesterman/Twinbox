@@ -1,3 +1,6 @@
+image:
+  tag: "12.4.17"
+
 service:
   type: ClusterIP
 
