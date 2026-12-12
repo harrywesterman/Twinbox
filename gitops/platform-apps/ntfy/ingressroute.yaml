@@ -1,4 +1,14 @@
 apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: ntfy-public-access
+  namespace: monitoring
+spec:
+  basicAuth:
+    secret: ntfy-public-access
+    removeHeader: true
+---
+apiVersion: traefik.io/v1alpha1
 kind: IngressRoute
 metadata:
   name: ntfy
@@ -9,6 +19,8 @@ spec:
   routes:
     - kind: Rule
       match: Host(`ntfy.__ZONE_NAME__`)
+      middlewares:
+        - name: ntfy-public-access
       services:
         - kind: Service
           name: ntfy
@@ -26,6 +38,8 @@ spec:
   routes:
     - kind: Rule
       match: Host(`ntfy.__ZONE_NAME__`)
+      middlewares:
+        - name: ntfy-public-access
       services:
         - kind: Service
           name: ntfy

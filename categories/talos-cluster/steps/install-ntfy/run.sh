@@ -8,6 +8,7 @@ WORKSPACE_ROOT="${WORKSPACE_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../
 source "$WORKSPACE_ROOT/scripts/manager/cluster-public-zone.sh"
 export KUBECONFIG="$KUBECONFIG_FILE"
 manifest_path="$WORKSPACE_ROOT/gitops/apps/ntfy.yaml"
+bash "$WORKSPACE_ROOT/scripts/manager/setup-ntfy-access.sh"
 
 kubectl delete application ntfy -n argocd --ignore-not-found=true 2>/dev/null || true
 kubectl delete applicationset ntfy-set -n argocd --ignore-not-found=true 2>/dev/null || true

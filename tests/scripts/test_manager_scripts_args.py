@@ -4060,6 +4060,16 @@ def test_prometheus_ingressroute_exposes_ui():
     assert "webwiredoor" not in text
 
 
+def test_ntfy_requires_credentials_on_both_external_routes():
+    path = REPO_ROOT / "gitops/platform-apps/ntfy/ingressroute.yaml"
+    middleware, public, netbird = yaml.safe_load_all(path.read_text())
+    assert middleware["spec"]["basicAuth"]["secret"] == "ntfy-public-access"
+    for route in (public, netbird):
+        assert route["spec"]["routes"][0]["middlewares"] == [{"name": "ntfy-public-access"}]
+    installer = REPO_ROOT / "categories/talos-cluster/steps/install-ntfy/run.sh"
+    assert "setup-ntfy-access.sh" in installer.read_text()
+
+
 def test_alertmanager_config_routes_to_ntfy():
     text = ALERTMANAGER_CONFIG.read_text(encoding="utf-8")
     assert "name: alertmanager-config" in text
