@@ -4068,6 +4068,10 @@ def test_ntfy_requires_credentials_on_both_external_routes():
         assert route["spec"]["routes"][0]["middlewares"] == [{"name": "ntfy-public-access"}]
     installer = REPO_ROOT / "categories/talos-cluster/steps/install-ntfy/run.sh"
     assert "setup-ntfy-access.sh" in installer.read_text()
+    setup = (REPO_ROOT / "scripts/manager/setup-ntfy-access.sh").read_text()
+    public_secret = setup.split("create secret generic ntfy-public-access", 1)[1]
+    assert "--from-file=users=" in public_secret
+    assert "--from-file=password=" not in public_secret
 
 
 def test_alertmanager_config_routes_to_ntfy():
