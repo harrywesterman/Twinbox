@@ -542,6 +542,7 @@ server_tls_domain_labels = {
 }
 dashboard = services.get("dashboard")
 if dashboard:
+    dashboard["image"] = "netbirdio/dashboard:v2.101.0"
     remove_label_keys(dashboard, lambda key: key.startswith("traefik.http.routers.netbird-dashboard.tls.domains["))
     set_labels(dashboard, dashboard_tls_domain_labels)
     append_csv_label_value(
@@ -552,6 +553,7 @@ if dashboard:
 
 netbird_server = services.get("netbird-server")
 if netbird_server:
+    netbird_server["image"] = "netbirdio/netbird-server:" + os.environ["NETBIRD_VERSION"]
     remove_label_keys(netbird_server, lambda key: (
         key.startswith("traefik.http.routers.netbird-backend.tls.domains[")
         or key.startswith("traefik.http.routers.netbird-grpc.tls.domains[")
@@ -570,6 +572,7 @@ if netbird_server:
 
 proxy = services.get("proxy")
 if proxy:
+    proxy["image"] = "netbirdio/reverse-proxy:" + os.environ["NETBIRD_VERSION"]
     passthrough_label = "traefik.tcp.routers.proxy-passthrough.rule"
     passthrough_rule = f"HostSNI(`*`) && !HostSNI(`{netbird_domain}`)"
     gatus_hosts_file = Path("/opt/twinbox/gatus/hosts.json")

@@ -2414,6 +2414,13 @@ def test_netbird_cloud_init_escapes_shell_variables_for_templatefile():
     ).read_text(encoding="utf-8")
     bootstrap_text = NETBIRD_BASTION_BOOTSTRAP_TEMPLATE.read_text(encoding="utf-8")
 
+    assert 'dashboard["image"] = "netbirdio/dashboard:v2.101.0"' in bootstrap_text
+    for service, image in (("netbird_server", "netbird-server"), ("proxy", "reverse-proxy")):
+        assert (
+            f'{service}["image"] = "netbirdio/{image}:" + os.environ["NETBIRD_VERSION"]'
+            in bootstrap_text
+        )
+
     assert "#cloud-config" in text
     assert "package_update: true" in text
     assert "  - python3-yaml" in text
@@ -5482,6 +5489,16 @@ def test_authentik_database_cluster_spreads_pods_across_nodes():
     ]
     assert cluster["spec"]["affinity"]["enablePodAntiAffinity"] is True
     assert cluster["spec"]["affinity"]["topologyKey"] == "kubernetes.io/hostname"
+
+
+def test_authentik_chart_controls_server_and_worker_versions():
+    apps = REPO_ROOT / "gitops" / "apps"
+    sources = yaml.safe_load((apps / "authentik.yaml").read_text())["spec"]["sources"]
+    chart = next(source for source in sources if source.get("chart") == "authentik")
+    assert chart["targetRevision"] == "2026.11.0"
+    values = yaml.safe_load((apps / "authentik" / "values.yaml").read_text())
+    for section in ("global", "server", "worker"):
+        assert not values[section].get("image", {}).get("tag")
 
 
 def test_authentik_passwordless_blueprint_uses_valid_instantiate_label():
