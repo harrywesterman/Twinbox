@@ -19,7 +19,7 @@ spec:
     spec:
       initContainers:
         - name: copy-item-icons
-          image: ghcr.io/harrywesterman/twinbox-manager-worker:sha-4481cd6
+          image: ghcr.io/harrywesterman/twinbox-manager-worker:sha-4581c7c
           imagePullPolicy: Always
           command:
             - sh
