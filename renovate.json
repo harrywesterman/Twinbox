@@ -207,6 +207,12 @@
       "enabled": false
     },
     {
+      "description": "Hold pgAdmin until the shared server passexec patches support newer images",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["dpage/pgadmin4"],
+      "enabled": false
+    },
+    {
       "description": "Skip private registry docker.getoutline.com (no public access)",
       "matchDatasources": ["docker"],
       "matchDepNames": ["docker.getoutline.com/**"],

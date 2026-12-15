@@ -18,6 +18,17 @@ def _rule(config: dict, description: str) -> dict:
     return matches[0]
 
 
+def test_pgadmin_image_stays_compatible_with_shared_server_patches():
+    manifest = REPO_ROOT / "gitops/platform-apps/pgadmin4/deployment.yaml"
+    assert re.search(r"^\s*image: dpage/pgadmin4:9\.18$", manifest.read_text(), re.MULTILINE)
+    rule = _rule(
+        _config(), "Hold pgAdmin until the shared server passexec patches support newer images"
+    )
+    assert rule["matchDatasources"] == ["docker"]
+    assert rule["matchPackageNames"] == ["dpage/pgadmin4"]
+    assert rule["enabled"] is False
+
+
 def test_renovate_uses_pr_automerge_behind_the_required_check():
     config = _config()
 
