@@ -18,6 +18,7 @@ resources:
   - hubble/ingressroute.yaml
   - hubble/authentik-callback-ingressroute.yaml
   - crowdsec/bouncer-externalsecret.yaml
+  - crowdsec/agent-registration-memory.yaml
   - crowdsec/lapi-externalsecret.yaml
   - traefik/traefik-dashboard-ingressroute.yaml
   - traefik/traefik-netbird-service.yaml
