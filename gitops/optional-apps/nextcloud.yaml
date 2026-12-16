@@ -26,6 +26,11 @@ spec:
             values: |-
               replicaCount: 1
 
+              {{ with index .metadata.labels "twinbox.io/nextcloud-proxmox-host" }}
+              nodeSelector:
+                twinbox.io/proxmox-host: {{ . | quote }}
+              {{ end }}
+
               image:
                 pullPolicy: Always
 

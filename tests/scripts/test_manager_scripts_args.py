@@ -5098,7 +5098,15 @@ def test_nextcloud_values_use_top_level_external_postgres_database():
     values = yaml.safe_load((REPO_ROOT / "gitops" / "values" / "nextcloud.yaml").read_text())
     optional_app = yaml.safe_load(NEXTCLOUD_OPTIONAL_APP.read_text(encoding="utf-8"))
     helm_values_text = optional_app["spec"]["template"]["spec"]["sources"][0]["helm"]["values"]
-    rendered_values = yaml.safe_load(helm_values_text)
+    # Render the optional host selector for a cluster without a host label.
+    rendered_values = yaml.safe_load(
+        re.sub(
+            r'{{ with index .metadata.labels "twinbox.io/nextcloud-proxmox-host" }}.*?{{ end }}',
+            "",
+            helm_values_text,
+            flags=re.DOTALL,
+        )
+    )
 
     for config in (values, rendered_values):
         assert config["internalDatabase"]["enabled"] is False
