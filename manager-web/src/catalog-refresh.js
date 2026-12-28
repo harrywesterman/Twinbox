@@ -133,6 +133,25 @@ export function recoverRecreatedClusterState(options = {}) {
   });
 }
 
+export function createPollErrorTracker(setError) {
+  let pollError = "";
+
+  return {
+    recordFailure(error) {
+      pollError = error instanceof Error ? error.message : "Failed to refresh wizard state";
+      setError(pollError);
+    },
+    clearRecovered() {
+      if (!pollError) {
+        return;
+      }
+      const previousPollError = pollError;
+      pollError = "";
+      setError((current) => (current === previousPollError ? "" : current));
+    },
+  };
+}
+
 export async function refreshWizardSnapshot({
   requestJson,
   clusterIdRef,

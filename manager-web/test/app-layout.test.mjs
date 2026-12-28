@@ -550,3 +550,19 @@ test("vite and document metadata still support relative hosting", async () => {
     "expected a boot splash while React starts"
   );
 });
+
+test("background catalog polling keeps action errors visible", async () => {
+  const source = await readFile(appSourcePath, "utf8");
+
+  assert.match(
+    source,
+    /createPollErrorTracker\(setError\)/,
+    "expected poll errors to be tracked separately from action errors"
+  );
+  assert.match(
+    source,
+    /allowAutoSelectStep:[\s\S]{0,200}clearError: false/,
+    "expected background polling not to wipe action errors"
+  );
+  assert.match(source, /pollErrors\.clearRecovered\(\)/, "expected recovered poll errors to clear");
+});

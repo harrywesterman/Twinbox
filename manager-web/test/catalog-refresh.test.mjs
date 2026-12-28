@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import {
+  createPollErrorTracker,
   isMissingClusterError,
   isProvisionSuggestionReady,
   recoverMissingClusterState,
@@ -899,4 +900,90 @@ test("refreshWizardSnapshot records fresh logs for the currently selected step",
       lines: ["[2026-03-29T19:13:11.858Z] fresh log line"],
     },
   ]);
+});
+
+test("createPollErrorTracker clears a recovered poll error without wiping an action error", () => {
+  let currentError = "";
+  const setError = (value) => {
+    currentError = typeof value === "function" ? value(currentError) : value;
+  };
+  const tracker = createPollErrorTracker(setError);
+
+  tracker.recordFailure(new Error("Failed to refresh wizard state"));
+  assert.equal(currentError, "Failed to refresh wizard state");
+
+  tracker.clearRecovered();
+  assert.equal(currentError, "");
+
+  tracker.recordFailure(new Error("Failed to refresh wizard state"));
+  currentError = "Not enough Proxmox nodes to place 3 control plane(s) on separate nodes";
+  tracker.clearRecovered();
+  assert.equal(
+    currentError,
+    "Not enough Proxmox nodes to place 3 control plane(s) on separate nodes"
+  );
+});
+
+test("refreshWizardSnapshot preserves an action error when clearError is false", async () => {
+  const actionError = "Not enough Proxmox nodes to place 3 control plane(s) on separate nodes";
+  const state = {
+    health: null,
+    catalog: null,
+    proxmoxResources: null,
+    notice: "Could not queue Deploy Talos Cluster.",
+    error: actionError,
+  };
+
+  const requestJson = async (url) => {
+    if (url === "/api/health") {
+      return { ok: true };
+    }
+    if (url === "/api/proxmox/cluster-resources") {
+      return { nodes: [] };
+    }
+    if (url === "/api/catalog") {
+      return makeCatalog();
+    }
+    throw new Error(`unexpected request: ${url}`);
+  };
+
+  await refreshWizardSnapshot({
+    requestJson,
+    clusterIdRef: { current: "" },
+    clusterInstanceIdRef: { current: "" },
+    selectedStepIdRef: { current: "provision-nodes" },
+    clusterCreatedAtRef: { current: "" },
+    answersRef: { current: {} },
+    provisionDirtyFieldsRef: { current: new Set() },
+    provisionSuggestionKeyRef: { current: "" },
+    provisionSuggestionSnapshotRef: { current: {} },
+    placementSuggestionKeyRef: { current: "" },
+    setHealth: (value) => {
+      state.health = value;
+    },
+    setCatalog: (value) => {
+      state.catalog = value;
+    },
+    setProxmoxResources: (value) => {
+      state.proxmoxResources = value;
+    },
+    setClusterId: () => {},
+    setClusterCreatedAt: () => {},
+    setClusterInstanceId: () => {},
+    setSelectedStepId: () => {},
+    setCluster: () => {},
+    setLogs: () => {},
+    setActiveJob: () => {},
+    setAnswers: () => {},
+    setNotice: (value) => {
+      state.notice = value;
+    },
+    setError: (value) => {
+      state.error = value;
+    },
+    clearError: false,
+  });
+
+  assert.equal(state.error, actionError);
+  assert.equal(state.notice, "Could not queue Deploy Talos Cluster.");
 });

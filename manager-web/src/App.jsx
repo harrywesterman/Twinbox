@@ -43,6 +43,7 @@ import { getQuestionSteps } from "./question-flow.js";
 import { gatusTestInputs, visibleGatusInputs } from "./gatus-notifications.js";
 import GatusControls from "./GatusControls.jsx";
 import {
+  createPollErrorTracker,
   isMissingClusterError,
   recoverMissingClusterState,
   recoverRecreatedClusterState,
@@ -1222,6 +1223,7 @@ function App() {
     if (!hydratedRef.current || !wizardStateHydrated) return;
 
     let cancelled = false;
+    const pollErrors = createPollErrorTracker(setError);
 
     const refreshSnapshot = async () => {
       if (busyRef.current || cancelled) {
@@ -1256,12 +1258,14 @@ function App() {
           setError,
           setProvisionSuggestionsReady: setProvisionSuggestionsReadyState,
           allowAutoSelectStep: hasStartedRef.current && wizardPhaseRef.current === "install",
+          clearError: false,
         });
+        if (!cancelled) {
+          pollErrors.clearRecovered();
+        }
       } catch (refreshError) {
         if (!cancelled) {
-          setError(
-            refreshError instanceof Error ? refreshError.message : "Failed to refresh wizard state"
-          );
+          pollErrors.recordFailure(refreshError);
         }
       }
     };
