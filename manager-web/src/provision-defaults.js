@@ -22,6 +22,41 @@ export function buildSuggestedProvisionInputs(data = {}) {
   };
 }
 
+export function buildProvisionSuggestionAnswerUpdates({
+  suggestionData = {},
+  currentDraft = {},
+  dirtyFields = {},
+  vmIpMap,
+} = {}) {
+  const updates = {
+    vip_ip: suggestionData.vip_ip || currentDraft.vip_ip,
+    node_prefix_length: suggestionData.node_prefix_length ?? currentDraft.node_prefix_length,
+    gateway_ip: suggestionData.gateway_ip || currentDraft.gateway_ip,
+    dns_servers: Array.isArray(suggestionData.dns_servers)
+      ? suggestionData.dns_servers.join(",")
+      : suggestionData.dns_servers || currentDraft.dns_servers,
+    dns_domain: suggestionData.dns_domain ?? currentDraft.dns_domain,
+  };
+
+  if (vmIpMap !== undefined) {
+    updates.vm_ip_map = vmIpMap;
+  }
+
+  if (!dirtyFields.name && suggestionData.name_suggestion) {
+    updates.name = suggestionData.name_suggestion;
+  }
+
+  if (
+    !dirtyFields.start_vmid &&
+    suggestionData.start_vmid !== undefined &&
+    suggestionData.start_vmid !== null
+  ) {
+    updates.start_vmid = suggestionData.start_vmid;
+  }
+
+  return updates;
+}
+
 export function mergeSuggestedProvisionDraft({
   currentDraft = {},
   previousSuggested = {},

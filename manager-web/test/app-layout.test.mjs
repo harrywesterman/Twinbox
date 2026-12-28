@@ -566,3 +566,18 @@ test("background catalog polling keeps action errors visible", async () => {
   );
   assert.match(source, /pollErrors\.clearRecovered\(\)/, "expected recovered poll errors to clear");
 });
+
+test("provision deployment submits the suggestion values shown in the wizard", async () => {
+  const source = await readFile(appSourcePath, "utf8");
+
+  assert.match(
+    source,
+    /buildProvisionSuggestionAnswerUpdates\(\{[\s\S]{0,300}vmIpMap:/,
+    "expected the free IP helper to persist the suggested cluster name and start VMID"
+  );
+  assert.match(
+    source,
+    /step\.id === "provision-nodes"[\s\S]{0,200}buildProvisionQuestionDraft\(/,
+    "expected the provision payload to use the same merged draft the wizard displays"
+  );
+});

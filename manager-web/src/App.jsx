@@ -18,6 +18,7 @@ import {
   validateProvisionVmIpRows,
 } from "./provision-network.js";
 import {
+  buildProvisionSuggestionAnswerUpdates,
   buildSuggestedProvisionInputs,
   mergeSuggestedProvisionDraft,
 } from "./provision-defaults.js";
@@ -1655,16 +1656,17 @@ function App() {
       provisionSuggestionSnapshotRef.current = suggestionData;
       setProvisionSuggestionRevision((current) => current + 1);
 
-      updateProvisionDraft(currentStep.id, {
-        vip_ip: suggestionData.vip_ip || draft.vip_ip,
-        node_prefix_length: suggestionData.node_prefix_length ?? draft.node_prefix_length,
-        gateway_ip: suggestionData.gateway_ip || draft.gateway_ip,
-        dns_servers: Array.isArray(suggestionData.dns_servers)
-          ? suggestionData.dns_servers.join(",")
-          : suggestionData.dns_servers || draft.dns_servers,
-        dns_domain: suggestionData.dns_domain ?? draft.dns_domain,
-        vm_ip_map: buildProvisionVmIpMap(vmIpRows),
-      });
+      updateProvisionDraft(
+        currentStep.id,
+        buildProvisionSuggestionAnswerUpdates({
+          suggestionData,
+          currentDraft: draft,
+          dirtyFields: Object.fromEntries(
+            [...provisionDirtyFieldsRef.current].map((fieldId) => [fieldId, true])
+          ),
+          vmIpMap: buildProvisionVmIpMap(vmIpRows),
+        })
+      );
       setNotice("Twinbox checked the subnet and filled the free IP defaults automatically.");
     } catch (error) {
       const message = error instanceof Error ? error.message : "Failed to fill free IP defaults.";
@@ -1677,10 +1679,19 @@ function App() {
 
   async function executeStep(step, clusterIdOverride = clusterIdRef.current, options = {}) {
     const { manageBusy = true } = options;
-    const currentStepDraft =
-      step.id === "install-proxmox-backup-server"
-        ? answersRef.current?.["configure-proxmox-backup-server"] || {}
-        : answersRef.current?.[step.id] || {};
+    let currentStepDraft;
+    if (step.id === "install-proxmox-backup-server") {
+      currentStepDraft = answersRef.current?.["configure-proxmox-backup-server"] || {};
+    } else if (step.id === "provision-nodes") {
+      currentStepDraft = buildProvisionQuestionDraft({
+        step,
+        answers: answersRef.current,
+        suggestionSnapshot: provisionSuggestionSnapshotRef.current,
+        dirtyFields: provisionDirtyFieldsRef.current,
+      });
+    } else {
+      currentStepDraft = answersRef.current?.[step.id] || {};
+    }
     const draft = currentStepDraft;
     const body = {
       inputs: buildPayloadInputs(step, draft),
