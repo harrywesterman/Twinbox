@@ -38,7 +38,7 @@ let
     '';
   };
 in
-buildFHSEnv {
+(buildFHSEnv {
   pname = "nextcloud-office";
   inherit version;
 
@@ -136,4 +136,7 @@ buildFHSEnv {
     platforms = [ "x86_64-linux" ];
     mainProgram = "nextcloud-office";
   };
+})
+// {
+  desktopId = "${upstreamName}.desktop";
 }

@@ -8,6 +8,7 @@
     let
       system = "x86_64-linux";
       pkgs = dawo.inputs.nixpkgs.legacyPackages.${system};
+      lib = pkgs.lib;
       office = pkgs.callPackage ./nextcloud-office.nix { };
       workplace = import ./workplace.nix;
       vm = dawo.nixosConfigurations.dawo-qemu.extendModules {
@@ -49,6 +50,133 @@
           }
         ];
       };
+      baseline =
+        let
+          standard = vm.config.twinbox.workplace;
+          standardConfig = vm.config;
+          packageNames = map (pkg: pkg.name or "") standardConfig.environment.systemPackages;
+        in
+        assert standard.portalUrl == null;
+        assert standard.nextcloudUrl == null;
+        assert !standard.authentik.enable;
+        assert !standardConfig.dawo.identity.enable;
+        assert standardConfig.services.sssd.settings == { };
+        assert !(standardConfig.environment.etc ? "dawo/ldap-ca.pem");
+        assert !(standardConfig.systemd.services ? dawo-wait-for-identity-provider);
+        assert lib.all (
+          name: !(lib.hasPrefix "twinbox-portal" name) && !(lib.hasPrefix "twinbox-nextcloud-files" name)
+        ) packageNames;
+        pkgs.runCommand "twinbox-dawo-baseline-check" { } ''
+          touch "$out"
+        '';
+      desktop =
+        let
+          desktopId = office.desktopId;
+          defaultApplications = vm.config.xdg.mime.defaultApplications;
+          expectedMimes = [
+            "application/vnd.oasis.opendocument.text"
+            "application/vnd.oasis.opendocument.spreadsheet"
+            "application/vnd.oasis.opendocument.presentation"
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+          ];
+        in
+        assert lib.all (mime: defaultApplications.${mime} == desktopId) expectedMimes;
+        pkgs.runCommand "twinbox-dawo-desktop-check" { } ''
+          test -x ${office}/bin/nextcloud-office
+          test -f ${office}/share/applications/${desktopId}
+          grep -Eq '^Exec=[^ ]*/bin/nextcloud-office( |$)' ${office}/share/applications/${desktopId}
+          exec_path=$(sed -n 's/^Exec=\([^ ]*\).*/\1/p' ${office}/share/applications/${desktopId} | head -n 1)
+          test -x "$exec_path"
+          for mime in ${lib.concatStringsSep " " expectedMimes}; do
+            grep -Fq "$mime;" ${office}/share/applications/${desktopId}
+          done
+          touch "$out"
+        '';
+      rejects =
+        config:
+        !(builtins.tryEval (
+          builtins.seq (builtins.deepSeq config.config.twinbox.workplace true) (
+            builtins.seq config.config.system.build.toplevel.drvPath true
+          )
+        )).success;
+      badLdap = identityExample.extendModules {
+        modules = [
+          {
+            twinbox.workplace.authentik.uri = "ldap://ldap.example.org";
+          }
+        ];
+      };
+      badBindPasswordFile = identityExample.extendModules {
+        modules = [
+          {
+            twinbox.workplace.authentik.bindPasswordFile = "/run/../etc/passwd";
+          }
+        ];
+      };
+      badBindPasswordFileLocation = identityExample.extendModules {
+        modules = [
+          {
+            twinbox.workplace.authentik.bindPasswordFile = "/tmp/ldap-bind.env";
+          }
+        ];
+      };
+      badBaseDN = identityExample.extendModules {
+        modules = [
+          {
+            twinbox.workplace.authentik.baseDN = "example";
+          }
+        ];
+      };
+      badBindDN = identityExample.extendModules {
+        modules = [
+          {
+            twinbox.workplace.authentik.bindDN = "";
+          }
+        ];
+      };
+      badPortalUrl = laptopExample.extendModules {
+        modules = [
+          {
+            twinbox.workplace.portalUrl = "http://portal.example.org";
+          }
+        ];
+      };
+      badNextcloudUrl = laptopExample.extendModules {
+        modules = [
+          {
+            twinbox.workplace.nextcloudUrl = "ftp://nextcloud.example.org";
+          }
+        ];
+      };
+      badInstallDisk = laptopExample.extendModules {
+        modules = [
+          {
+            twinbox.workplace.installDisk = "/dev/sda";
+          }
+        ];
+      };
+      badSextantUrl = laptopExample.extendModules {
+        modules = [
+          {
+            twinbox.workplace.sextantUrl = "http://sextant.example.org";
+          }
+        ];
+      };
+      invalidInputsRejected =
+        assert rejects badLdap;
+        assert rejects badBindPasswordFile;
+        assert rejects badBindPasswordFileLocation;
+        assert rejects badBaseDN;
+        assert rejects badBindDN;
+        assert rejects badPortalUrl;
+        assert rejects badNextcloudUrl;
+        assert rejects badInstallDisk;
+        assert rejects badSextantUrl;
+        pkgs.runCommand "twinbox-dawo-invalid-input-check" { } ''
+          touch "$out"
+        '';
     in
     {
       nixosConfigurations.twinbox-dawo-vm = vm;
@@ -62,6 +190,7 @@
 
       checks.${system} = {
         inherit (self.packages.${system}) nextcloud-office vm;
+        inherit baseline desktop invalidInputsRejected;
         laptop =
           let
             config = laptopExample.config;
@@ -82,6 +211,9 @@
             directory = settings."domain/twinbox";
           in
           assert config.services.displayManager.gdm.enable;
+          assert config.dawo.identity.waitForProvider;
+          assert config.systemd.services ? dawo-wait-for-identity-provider;
+          assert config.dawo.identity.bindPasswordFile == "/run/secrets/twinbox-ldap-bind";
           assert dawo.inputs.nixpkgs.lib.hasInfix "auth substack login" pam.gdm-password.text;
           assert pam.login.makeHomeDir;
           assert pam.login.rules.auth.sss.enable;

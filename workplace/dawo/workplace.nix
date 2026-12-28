@@ -8,7 +8,7 @@ let
   cfg = config.twinbox.workplace;
   httpsUrl = lib.types.nullOr (lib.types.strMatching "https://[A-Za-z0-9][A-Za-z0-9.-]*(:[0-9]+)?/?");
   office = pkgs.callPackage ./nextcloud-office.nix { };
-  officeDesktopId = "nextcloud-office-nextcloudoffice.desktop";
+  officeDesktopId = office.desktopId;
   openWebApp =
     name: desktopName: url:
     pkgs.makeDesktopItem {

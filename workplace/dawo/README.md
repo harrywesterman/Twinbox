@@ -12,7 +12,7 @@ nix build path:./workplace/dawo#vm
 ./result/bin/run-twinbox-dawo-vm-vm
 ```
 
-Use the DAWO QEMU bootstrap account described in the [upstream VM guide](https://codeberg.org/DAWO/DAWO-Core/src/branch/main/docs/qemu-vm.md) only in this isolated test VM. Start Nextcloud Office from GNOME and save, close and reopen a synthetic ODT or DOCX file without a network connection. The VM profile can also be extended with site settings as shown below. NixOS manages the editor and sync-client versions through the locked configuration.
+Use the DAWO QEMU bootstrap account described in the [upstream VM guide](https://codeberg.org/DAWO/DAWO-Core/src/branch/main/docs/qemu-vm.md) only in this isolated test VM. Start Nextcloud Office from GNOME and save, close and reopen synthetic ODT, DOCX, ODS and ODP files without a network connection; confirm that text and formatting survive. The runner creates `twinbox-dawo-vm.qcow2` in the current directory on the first start and reuses it on later starts, preserving the home directory, documents and desktop settings. Delete that image or set `NIX_DISK_IMAGE` to another path for a fresh VM. Set `SHARED_DIR` to keep a host folder mounted at `/tmp/shared` for moving synthetic test files in and out of the VM. KVM needs nested virtualization when the runner itself runs in a VM. The VM profile can also be extended with site settings as shown below. NixOS manages the editor and sync-client versions through the locked configuration.
 
 ## Configure Authentik in the pilot cluster
 
@@ -65,7 +65,31 @@ outputs = { twinbox, ... }:
   };
 ```
 
-Set the `twinbox` input to a reviewed Twinbox Git revision with `dir=workplace/dawo`. The laptop module uses DAWO's encrypted single-disk layout. Verify the disk ID and local recovery account before using DAWO's installer on a dedicated pilot laptop. If you add a generated hardware module, let the DAWO disko layout own the filesystem definitions. Use networking that connects before GDM sign-in for the first LDAP login. [DAWO deployment and disk setup](https://codeberg.org/DAWO/DAWO-Core/src/branch/main/docs/deploy.md)
+Set the `twinbox` input to a reviewed Twinbox Git revision with `dir=workplace/dawo` and commit the resulting site `flake.lock` in the private site configuration. The same settings module is imported by both the test-VM and laptop profiles; only host-specific values such as `networking.hostName`, `installDisk` and the laptop's `sextantUrl` differ. The supported site inputs are:
+
+| Input | Source | Required when | Validation | Owner |
+|---|---|---|---|---|
+| `twinbox.workplace.portalUrl` | Site settings module | Optional; enables the Portal launcher | `null` or `https://host[:port]` with optional trailing `/` | Site operator |
+| `twinbox.workplace.nextcloudUrl` | Site settings module | Optional; enables the Nextcloud Files launcher | `null` or `https://host[:port]` with optional trailing `/` | Site operator |
+| `twinbox.workplace.authentik.enable` | Site settings module | `true` for central LDAP sign-in; default `false` | Boolean | Site operator |
+| `twinbox.workplace.authentik.uri` | Site settings module | When `authentik.enable` is `true` | `ldaps://host[:port]`, no path; plain `ldap://` is rejected | Site operator |
+| `twinbox.workplace.authentik.baseDN` | Site settings module | When `authentik.enable` is `true` | Comma-separated `dc=...` components, case-insensitive `dc` | Site operator |
+| `twinbox.workplace.authentik.bindDN` | Site settings module | When `authentik.enable` is `true` | Non-empty search-account DN | Site operator |
+| `twinbox.workplace.authentik.bindPasswordFile` | Site settings module / device provisioner | When `authentik.enable` is `true`; defaults to `/run/secrets/twinbox-ldap-bind` | Absolute path under `/run/` or `/var/lib/`, no `..` components; file is read at runtime | Device provisioner |
+| `twinbox.workplace.authentik.tlsCaCertFile` | Site settings module | Optional; required for a private CA | `null` (system trust) or an existing public CA certificate path | Site operator |
+| `twinbox.workplace.sextantUrl` | Site settings module | Optional; required for laptop adoption | `null` or `https://host[:port]`, no path | Site operator |
+| `twinbox.workplace.installDisk` | Laptop profile settings | Laptop installation and updates | `/dev/disk/by-id/...` persistent disk identifier | Device operator |
+| `networking.hostName` | Profile settings module | Both concrete profiles | NixOS host name, non-empty; unique per device | Site operator |
+
+The laptop module uses DAWO's encrypted single-disk layout. Verify the disk ID and local recovery account before using DAWO's installer on a dedicated pilot laptop. If you add a generated hardware module, let the DAWO disko layout own the filesystem definitions. Use networking that connects before GDM sign-in for the first LDAP login. [DAWO deployment and disk setup](https://codeberg.org/DAWO/DAWO-Core/src/branch/main/docs/deploy.md)
+
+### Provisioning before first login
+
+- **Network and DNS.** Deliver a NetworkManager profile (or equivalent site network configuration) that connects and configures DNS before the graphical login. The identity module keeps GDM waiting for up to 20 seconds until the LDAPS endpoint answers, then opens the login screen even when the directory is unreachable. A first online login still needs the directory and DNS; a cold boot must be tested without any manual network steps.
+- **Time.** DAWO Core enables chrony and NTP before login; the site may override `services.chrony.servers`. Verify the clock is synchronized over NTP as part of the cold-boot check because certificate and LDAP validation depend on it.
+- **CA trust.** `tlsCaCertFile` is a public certificate that belongs in the private site flake; Nix copies it to `/etc/dawo/ldap-ca.pem` and SSSD uses it. Use `null` only when the directory certificate chains to the system trust store.
+- **LDAP search password.** Keep `LDAP_BIND_PW=<password>` out of Git, the site flake and the Nix store. Store it only as a root-owned mode-0600 file on the LUKS-encrypted disk, for example `/var/lib/twinbox/ldap-bind.env`, and point `bindPasswordFile` there. If `bindPasswordFile` is under `/run`, that path is tmpfs and is empty on every boot: recreate the directory and file with root-only permissions before SSSD starts. For example, a site module can add `"d /run/secrets 0700 root root -"` and `"C /run/secrets/twinbox-ldap-bind 0600 root root - /var/lib/twinbox/ldap-bind.env"` to `systemd.tmpfiles.rules`, with the persistent source kept only on encrypted storage. Verify after reboot that the file is present with the expected owner and mode before entering a password.
+- **Cold-boot checklist.** Reboot without manual steps, then confirm network and DNS, synchronized time, `/etc/dawo/ldap-ca.pem` when configured, the root-only secret file at `bindPasswordFile`, and that GDM accepts an allowed directory user. A `/run` secret must be recreated on every boot.
 
 ## Enable Sextant
 
