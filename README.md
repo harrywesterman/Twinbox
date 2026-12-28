@@ -21,6 +21,8 @@ Twinbox turns Proxmox hosts into a fully configured [Talos Linux](https://www.ta
 
 Use it to build an on-prem cloud for private applications, shared services, and homelab or small-site infrastructure without hand-assembling every Kubernetes component yourself.
 
+The optional [DAWO workplace pilot](workplace/dawo/README.md) connects a NixOS laptop to Twinbox for central sign-in, online and offline document editing, and Sextant fleet management.
+
 ## Quick Start
 
 1. Install [Proxmox VE](https://www.proxmox.com/en/products/proxmox-virtual-environment/get-started) on the machines that will host Twinbox.

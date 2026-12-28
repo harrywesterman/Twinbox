@@ -1,0 +1,42 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: sextant
+  namespace: argocd
+spec:
+  project: default
+  sources:
+    - repoURL: https://codeberg.org/DAWO/DAWO-Sextant.git
+      targetRevision: 4e91a08e246cc305d01e370c8a45f7e8930f604c
+      path: deploy/helm
+      helm:
+        releaseName: sextant
+        valueFiles:
+          - $twinbox/workplace/dawo/sextant/values.yaml
+        valuesObject:
+          publicUrl: https://sextant.example.org
+          ingress:
+            host: sextant.example.org
+          gitRemote:
+            url: https://forge.example.org/pilot/dawo-fleet.git
+          oidc:
+            issuer: https://authentik.example.org/application/o/sextant/
+            clientId: replace-with-pilot-client-id
+    - repoURL: https://github.com/harrywesterman/Twinbox.git
+      targetRevision: main
+      ref: twinbox
+    - repoURL: https://github.com/harrywesterman/Twinbox.git
+      targetRevision: main
+      path: workplace/dawo/sextant/secrets
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: sextant
+  ignoreDifferences:
+    - group: ""
+      kind: Secret
+      name: sextant-gate-token
+      jsonPointers: [/data]
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=true
+      - RespectIgnoreDifferences=true

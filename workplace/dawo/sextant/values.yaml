@@ -1,0 +1,30 @@
+secretName: sextant
+write: true
+gateMode: remote
+allowUnvalidated: false
+
+database:
+  mode: cnpg
+cnpg:
+  storageClass: longhorn
+persistence:
+  storageClass: longhorn
+gateRunner:
+  persistence:
+    storageClass: longhorn
+
+gitRemote:
+  branch: main
+  netrcSecret: sextant-fleet-git
+oidc:
+  groupsClaim: groups
+  scopes: openid profile email
+ownerGroups: dawo-fleet-admins
+viewerGroups: dawo-fleet-viewers
+
+ingress:
+  className: traefik
+  tls: true
+certManager:
+  # Pilot DNS and the issuer are supplied by the site.
+  enabled: false
