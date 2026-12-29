@@ -120,8 +120,51 @@ Opgelost in `workplace/dawo/authentik.nix`: voor de lokale herstelketens `login`
 - GDM kan eerder gebruikte directoryaccounts nog in de gebruikerslijst tonen; de lijst is geen toegangscontrole, en de aanmelding wordt online geweigerd.
 - Uitgeschakelde testaccount `dawo-revoked` blijft in Authentik bestaan als gedeactiveerd testaccount voor herhaalbare intrekkingsproeven; `dawo-allowed` en `dawo-denied` blijven fictieve testaccounts.
 
+## Taak 5 — Nextcloud met bestaande serverconfiguratie (lopend)
+
+Live omgeving: cluster `prd`, branch `feature/dawo-workplace` bovenop `6fbd4398`, QEMU-site-VM op de builder. Op de server draaien Nextcloud 35.0.2.2 met `richdocuments` 12.0.4 (Collabora Online 25.04.9.4), `eurooffice` 11.0.7, `twinbox_eurooffice_action` 1.0.0, `user_oidc` 8.13.0 en `scim_sp` 1.1.1. De bestaande webeditorinstellingen en de standaardactie van bestaande gebruikers zijn niet gewijzigd.
+
+### Syncclient, MFA en pilotmap
+
+- De Nextcloud-syncclient (versie 34.0.4) is op de site-VM als `dawo-allowed` (UID/GID 2035) aangemeld via de normale browserlogin. Daarbij is de Authentik-login met wachtwoord en TOTP-MFA doorlopen; de client is daarna via de Login Flow v2 aan het account gekoppeld.
+- De clientconfiguratie synchroniseert uitsluitend de pilotmap `/Pilot-DAWO` naar lokaal `/home/dawo-allowed/Pilot-DAWO-Sync`. Bestanden uit de Nextcloud-root zijn niet lokaal gesynchroniseerd.
+- Vier synthetische testbestanden (`test.odt`, `test.docx`, `test.ods`, `test.odp`) zijn op de server in `/Pilot-DAWO` gezet; de lokale en serverversies zijn via SHA-256 en WebDAV-PROPFIND/inhoud vergeleken.
+- **Workaround/beperking:** de GUI-actie “Toevoegen mapsynchronisatie verbinding” liep in de QEMU/Wayland-sessie vast. De mapkoppeling is daarom handmatig in `nextcloud.cfg` geplaatst. De client heeft na herstart ongeveer een minuut nodig om account en synchronisatie op te starten. Dit is als bekende beperking voor de pilot vastgelegd; de GUI-route is niet bewezen.
+
+### Offline bewerken en conflictproef
+
+- Met het netwerk van de VM uitgeschakeld (`nmcli networking off`) is `test.odt` lokaal gewijzigd. Na opnieuw inschakelen van het netwerk synchroniseerde de client de nieuwe inhoud naar de server; de SHA-256 van de serverversie kwam overeen met de lokaal bewerkte versie. De serverinhoud is via WebDAV gecontroleerd; controle vanuit een tweede browsersessie op dit specifieke bestand staat nog open.
+- Voor de conflictproef is `test.ods` lokaal gewijzigd (`Alpha` → `LocalAlpha`) terwijl de client offline was. Op de server is in dezelfde periode een andere versie geplaatst (`Alpha` → `RemoteAlpha`). Na herstel van de verbinding en synchronisatie stonden lokaal:
+  - `test.ods` met de serverversie (`RemoteAlpha`);
+  - `test (conflicted copy 2026-12-29 185154).ods` met de lokale versie (`LocalAlpha`).
+- De server had alleen `test.ods`; de conflictkopie bleef lokaal bewaard. Beide versies waren dus herstelbaar en inhoudelijk te onderscheiden.
+
+### Webeditor
+
+- `test.docx` is als `dawo-allowed` in **Nextcloud Office/Collabora** geopend. Een extra regel “Collab edit 555” is toegevoegd en opgeslagen. De serverversie van het DOCX-bestand bevatte daarna de oorspronkelijke inhoud plus “Collab edit 555”.
+- In de Files-weergave worden ODF-bestanden als “Bekijken: test.*” getoond; de volledige formaatmatrix voor ODT, ODS en ODP in Collabora en de aparte actie “Open in EuroOffice” is nog niet afgerond.
+- Een eerste poging om het synthetische `test.ods` in Collabora te laden gaf een laadfout. Of dit door het synthetische testbestand of door de server/editor komt, is nog niet uitgezocht; dit blijft een open controle voor de formaatmatrix.
+- De standaard webeditor van bestaande gebruikers is niet gewijzigd.
+
+### Tweede account en scheiding van accounts
+
+- `dawo-second` is in Authentik aangemaakt (lid van `dawo-workplace-users`), via SCIM naar Nextcloud gesynchroniseerd en voorzien van een TOTP-apparaat. Aanmelden op de VM via GDM/SSSD werkte; het account kreeg UID/GID 2040, groep 16599 en een eigen home `/home/dawo-second` met mode 700. De home bevatte geen Nextcloud-configuratie, clientsessie of bestanden van `dawo-allowed` en er liep geen syncclient voor dit account.
+- `dawo-second` kon met wachtwoord en TOTP in de Nextcloud-webomgeving inloggen. De map `/Pilot-DAWO` is vanuit `dawo-allowed` met `dawo-second` gedeeld; `dawo-second` zag de map en de vier testbestanden. WebDAV-controle bevestigde schrijfrechten op de gedeelde map/bestanden.
+- Bij het openen van `test.docx` als `dawo-second` via de standaard bestandsweergave laadde de server `/apps/eurooffice/...` (EuroOffice), niet Collabora. Bewerkbaarheid en gelijktijdig bewerken in EuroOffice zijn nog niet vastgelegd.
+- Tijdelijke app-wachtwoorden die voor de rechtencontrole zijn aangemaakt, zijn na de proef verwijderd.
+
+### Openstaande live proeven voor taak 5
+
+- Realtime samenwerking in Collabora met twee accounts tegelijk (wijziging direct zichtbaar bij de andere sessie).
+- Formaatmatrix per bestandsformaat (ODT, DOCX, ODS, ODP) voor Collabora en de expliciete EuroOffice-actie, inclusief wat wel/niet gelijktijdig bewerkbaar is.
+- De combinatie webeditor + syncclient op hetzelfde document, los van de realtime-proef.
+- Intrekken van een clientsessie/app-wachtwoord, controleren dat synchronisatie stopt, en vastleggen wat er met lokale kopieën gebeurt en wie die bij uitdiensttreding verwijdert.
+- Controleren van een offline wijziging vanuit een tweede browsersessie.
+
+Status: **gedeeltelijk uitgevoerd, nog open**. De bovenstaande proeven zijn nog niet compleet genoeg om taak 5 af te vinken.
+
 ## Volgende concrete acties
 
-1. Wijzigingen in `workplace/dawo/` en dit pilotverslag committen op `feature/dawo-workplace` en de tests/checks voor de definitieve revisie vastleggen.
-2. Een tweede persoon laten bevestigen dat de README-route naar een werkende VM en de offline bestandsproef leidt.
-3. Taak 5 uitvoeren: bestaande Nextcloud-editorconfiguratie inspecteren, syncclient via browserlogin met MFA koppelen, alleen de pilotmap synchroniseren, offline bewerken/conflict en intrekken van sessies testen. Daarna taak 6 (Sextant) en verder.
+1. Taak 5 afronden: realtime samenwerking in Collabora, formaatmatrix inclusief EuroOffice, web/desktop-combinatie en intrekking van sessies/app-wachtwoorden met beleid voor lokale kopieën.
+2. Een tweede persoon laten bevestigen dat de README-route naar een werkende VM en de offline bestandsproef leidt (taak 2).
+3. Daarna taak 6 (Sextant) en verder volgens het implementatieplan.

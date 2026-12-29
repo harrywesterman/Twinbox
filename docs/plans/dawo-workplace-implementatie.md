@@ -122,6 +122,8 @@ Gebruik voor de vervalproef een geïsoleerde testfixture of een echte tijdsproef
 
 ### [ ] 5. Test Nextcloud met de bestaande serverconfiguratie
 
+**Stand:** gedeeltelijk uitgevoerd op cluster `prd`; zie `docs/plans/dawo-workplace-pilotverslag.md`. Bewezen: Login Flow v2 met MFA, syncclient uitsluitend voor de pilotmap, offline ODT-sync, ODS-conflictkopie, Collabora-bewerking van DOCX en gescheiden accounts/homes. Open: realtime samenwerking, formaatmatrix inclusief EuroOffice, web/desktop-combinatie, sessie-intrekking, beleid voor lokale kopieën en controle van offline wijzigingen vanuit een tweede sessie.
+
 - Inspecteer categories/apps/steps/install-nextcloud/ en de actuele serverkeuze voor de webeditor. Controleer compatibiliteit met de desktopeditor afzonderlijk. Verander de standaardeditor van bestaande gebruikers niet voor deze pilot.
 - Verbind de syncclient via de normale browserlogin met MFA. Synchroniseer uitsluitend een pilotmap. Controleer na opnieuw aanmelden dat gebruiker A geen lokale gegevens of sessie van gebruiker B ziet.
 - Bewerk een lokaal gesynchroniseerd document offline. Herstel het netwerk en controleer vanuit een tweede sessie inhoud en versie. Bewerk vervolgens hetzelfde document aan beide kanten tijdens de onderbreking. Bewijs dat beide versies terug te halen zijn.
@@ -222,7 +224,7 @@ Voeg voor gewijzigde shellbestanden bash -n toe en voor JavaScript node --check.
 | 1–2 | VM `dawo-builder` x86-64, `a9bb8b86` + lokale wijzigingen | `nix fmt --check`, `nix flake check`, `#nextcloud-office`, `#vm`, lockfile ongewijzigd; QEMU-desktop, offline ODT/DOCX/ODS/ODP en tweede boot bewezen | 1 afgerond; 2 wacht op tweede-persoonacceptatie | README bijgewerkt; wijzigingen nog niet gecommit |
 | 3 | `a9bb8b86` + lokale wijzigingen; site-flake op de builder | Site-flake, beide profielen geëvalueerd, baseline/negatieve checks groen, koude start site-VM zonder LDAP | Afgerond | Zie `docs/plans/dawo-workplace-pilotverslag.md` |
 | 4 | `feature/dawo-workplace` bovenop `4cab5df5`; cluster `prd`, private LDAPS-route, QEMU-site-VM | Authentik LDAP-provider/outpost/private route, attributen, SSSD, GDM-home, UID/GID, online/offline matrix, 3-daagse vervalproef en intrekkingsproef; PAM-fix voor lokale herstelroute toegevoegd en getest | Afgerond | Zie pilotverslag; offline cache-risico bij intrekking vastgelegd |
-| 5 | | Nextcloud syncclient, browserlogin/MFA, pilotmap, offline conflict en sessie-intrekking | Open | Volgende live taak op cluster `prd` |
+| 5 | `feature/dawo-workplace` bovenop `6fbd4398`; cluster `prd`, QEMU-site-VM | Nextcloud 35.0.2.2; syncclient 34.0.4 via Login Flow v2 + MFA, alleen `/Pilot-DAWO`; offline ODT-sync en ODS-conflictkopie bewezen; DOCX in Collabora bewerkt en opgeslagen; `dawo-second` met gescheiden home en gedeelde map zichtbaar | Open | Zie pilotverslag; nog: Collabora-realtime, formaatmatrix incl. EuroOffice, web/desktop-combinatie, sessie-intrekking en lokale kopieën |
 | 6–8 | | | Open | Beheer en herstel |
 | 9–11 | | | Open | Wizard, herhaling en vrijgave |
 
