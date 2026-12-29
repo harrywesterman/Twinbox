@@ -446,7 +446,7 @@ PY
 }
 
 apply_netbird_identity_provider_with_retry() {
-  local max_attempts=12
+  local max_attempts=30
   local attempt
   local apply_log
 

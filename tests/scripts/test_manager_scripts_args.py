@@ -2657,6 +2657,7 @@ def test_netbird_ingress_uses_netbird_proxy_before_idp_registration():
     assert 'curl -fsS --connect-timeout 5 --max-time 15 "$discovery_url"' in text
     assert "Continuing NetBird configuration; browser SSO will be healthy once public TLS" in text
     assert "apply_netbird_identity_provider_with_retry()" in text
+    assert "local max_attempts=30" in text
     assert 'mktemp "${TMPDIR:-/tmp}/netbird-idp-apply-XXXXXX"' in text
     assert "identity provider issuer is unreachable|no such host" in text
     assert "NetBird identity provider issuer validation is not ready yet" in text
