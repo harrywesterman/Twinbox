@@ -1,4 +1,10 @@
 global:
+  env:
+    - name: AUTHENTIK_WEB__BASE_URL
+      valueFrom:
+        secretKeyRef:
+          name: authentik-bootstrap
+          key: AUTHENTIK_HOST
   envFrom:
     - secretRef:
         name: authentik-bootstrap

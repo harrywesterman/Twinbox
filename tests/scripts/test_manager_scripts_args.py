@@ -5504,6 +5504,17 @@ def test_authentik_values_request_memory_for_server_and_worker():
     assert values["worker"]["resources"]["requests"]["memory"] == "256Mi"
     assert values["worker"]["resources"]["limits"]["memory"] == "512Mi"
     assert values["authentik"]["existingSecret"]["secretName"] == "authentik-bootstrap"
+    assert values["global"]["env"] == [
+        {
+            "name": "AUTHENTIK_WEB__BASE_URL",
+            "valueFrom": {
+                "secretKeyRef": {
+                    "name": "authentik-bootstrap",
+                    "key": "AUTHENTIK_HOST",
+                }
+            },
+        }
+    ]
     assert (
         values["authentik"]["env"][0]["value"]
         == "authentik-db-pooler-rw-session.databases.svc.cluster.local"
