@@ -20,6 +20,7 @@ import {
   parseAdminAppInstallPath,
   resolveAdminCardIconUrl,
 } from "./admin-apps-install.js";
+import { isAdminAppJobActive, pollAdminAppJob } from "./admin-apps-job-poll.js";
 import { buildAdminNavigationItems, buildUserAdminViewModel } from "./user-admin-model.js";
 import { buildAgentAdminViewModel, buildProviderHealthLabel } from "./agent-admin-model.js";
 import { buildItDepartmentScene } from "./it-department-model.js";
@@ -2053,21 +2054,15 @@ function AdminAppInstallModal({ onNavigate, adminAppsState, installTarget }) {
   }
 
   async function pollJob(jobId) {
-    while (true) {
-      const [jobPayload, logsPayload] = await Promise.all([
-        requestJson(`/api/admin/apps/jobs/${encodeURIComponent(jobId)}`),
-        requestJson(`/api/admin/apps/jobs/${encodeURIComponent(jobId)}/logs`),
-      ]);
-
-      setCurrentJob(jobPayload);
-      setJobLines(Array.isArray(logsPayload?.lines) ? logsPayload.lines : []);
-
-      if (!["pending", "running", "cancel_requested"].includes(jobPayload.status)) {
-        return jobPayload;
-      }
-
-      await sleep(2000);
-    }
+    return pollAdminAppJob({
+      jobId,
+      requestJson,
+      sleep,
+      onUpdate: (jobPayload, lines) => {
+        setCurrentJob(jobPayload);
+        setJobLines(lines);
+      },
+    });
   }
 
   // eslint-disable-next-line react-hooks/rules-of-hooks
@@ -2093,12 +2088,9 @@ function AdminAppInstallModal({ onNavigate, adminAppsState, installTarget }) {
     const resumeCard =
       installTarget?.kind === "bundle"
         ? targetBundle?.cards.find(
-            (card) =>
-              card?.latest_job?.id &&
-              ["pending", "running", "cancel_requested"].includes(card.latest_job.status)
+            (card) => card?.latest_job?.id && isAdminAppJobActive(card.latest_job.status)
           )
-        : targetCard?.latest_job?.id &&
-            ["pending", "running", "cancel_requested"].includes(targetCard.latest_job.status)
+        : targetCard?.latest_job?.id && isAdminAppJobActive(targetCard.latest_job.status)
           ? targetCard
           : null;
 
@@ -2118,11 +2110,7 @@ function AdminAppInstallModal({ onNavigate, adminAppsState, installTarget }) {
         if (!cancelled && nextJob && nextJob.status === "failed") {
           setPageError(nextJob.error || `${resumeCard.title} failed`);
         }
-        if (
-          !cancelled &&
-          nextJob &&
-          !["pending", "running", "cancel_requested"].includes(nextJob.status)
-        ) {
+        if (!cancelled && nextJob && !isAdminAppJobActive(nextJob.status)) {
           setRunning(false);
           await appsState.reload({ silent: true });
         }
@@ -2780,7 +2768,11 @@ function AdminAppInstallModal({ onNavigate, adminAppsState, installTarget }) {
         {installTarget?.kind === "bundle" && installSummary ? (
           <p className="muted-copy">{installSummary.label}</p>
         ) : (
-          <p className="muted-copy">Press Install to start the live install output.</p>
+          <p className="muted-copy">
+            {running
+              ? "Streaming the live install output."
+              : "Press Install to start the live install output."}
+          </p>
         )}
 
         <LogViewport
