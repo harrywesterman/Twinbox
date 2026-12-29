@@ -553,6 +553,17 @@ function PlacementBoard({
             </select>
           </label>
           <label>
+            <span>CPU cores</span>
+            <input
+              type="number"
+              min="1"
+              max="128"
+              step="1"
+              value={vm.cpu}
+              onChange={(event) => onUpdateVm(vm.name, "cpu", event.target.valueAsNumber)}
+            />
+          </label>
+          <label>
             <span>RAM (GB)</span>
             <input
               type="number"
@@ -2127,8 +2138,9 @@ function App() {
       return;
     }
 
-    if (field === "memory_mb" || field === "disk_gb") {
+    if (field === "cpu" || field === "memory_mb" || field === "disk_gb") {
       if (!Number.isFinite(Number(value))) return;
+      const normalizedValue = field === "cpu" ? Math.max(1, Math.round(Number(value))) : value;
       const currentSize = board.vmSizeMap?.[vmName] || {
         cpu: vm.cpu,
         memory_mb: vm.memory_mb,
@@ -2137,7 +2149,7 @@ function App() {
       updateProvisionDraft(currentStep.id, {
         vm_size_map: {
           ...(draft.vm_size_map || {}),
-          [vmName]: { ...currentSize, [field]: value },
+          [vmName]: { ...currentSize, [field]: normalizedValue },
         },
       });
       setPlacementStatus({ tone: "", message: "" });

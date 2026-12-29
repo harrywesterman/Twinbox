@@ -1167,8 +1167,14 @@ export function validateProvisionPlacementBoard(board) {
     const size = board?.vmSizeMap?.[vm.name];
     const storage = board?.vmStorageMap?.[vm.name];
     if (!host) errors.push(`${vm.label} has no Proxmox host.`);
-    if (!size || toNumber(size.memory_mb) < 512 || toNumber(size.disk_gb) < 10) {
-      errors.push(`${vm.label} has invalid RAM or disk sizing.`);
+    if (
+      !size ||
+      !Number.isInteger(toNumber(size.cpu)) ||
+      toNumber(size.cpu) < 1 ||
+      toNumber(size.memory_mb) < 512 ||
+      toNumber(size.disk_gb) < 10
+    ) {
+      errors.push(`${vm.label} has invalid CPU, RAM, or disk sizing.`);
     }
     if (!storage) errors.push(`${vm.label} has no VM storage.`);
   }

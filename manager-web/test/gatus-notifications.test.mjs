@@ -20,13 +20,14 @@ test("both wizard phases hide the internal test switch and keep channel selectio
   assert.equal(visibleGatusInputs({ id: "other", inputs }).length, 3);
 });
 
-test("Gatus steps follow bastion provisioning and are excluded for other ingress routes", () => {
+test("Gatus steps follow NetBird ingress and are excluded for other ingress routes", () => {
   const catalog = {
     categories: [
       {
         id: "talos-cluster",
         steps: [
           { id: "provision-netbird-bastion", journey_stage: "setup", ingress_route: "netbird" },
+          { id: "configure-netbird-ingress", journey_stage: "setup", ingress_route: "netbird" },
           { id: "install-gatus", journey_stage: "setup", ingress_route: "netbird" },
           { id: "configure-gatus-notifications", journey_stage: "setup", ingress_route: "netbird" },
         ],
@@ -36,7 +37,12 @@ test("Gatus steps follow bastion provisioning and are excluded for other ingress
   const netbird = getWizardSteps(catalog, { "choose-ingress-route": { ingress_route: "netbird" } });
   assert.deepEqual(
     netbird.map((step) => step.id),
-    ["provision-netbird-bastion", "install-gatus", "configure-gatus-notifications"]
+    [
+      "provision-netbird-bastion",
+      "configure-netbird-ingress",
+      "install-gatus",
+      "configure-gatus-notifications",
+    ]
   );
   assert.equal(
     getWizardSteps(catalog, { "choose-ingress-route": { ingress_route: "cloudflare-tunnel" } })

@@ -248,6 +248,69 @@ test("placement size maps fix control-plane CPU and keep worker CPU configurable
   assert.equal(board.suggestedVmSizeMap["worker-1"].cpu, 6);
 });
 
+test("placement board preserves per-VM CPU overrides for control planes and workers", () => {
+  const board = buildProvisionPlacementBoard(
+    stepInputs,
+    {
+      controlplane_count: 1,
+      worker_count: 1,
+      cpu_cores: 2,
+      vm_node_map: {
+        "cp-1": "pve-a",
+        "worker-1": "pve-a",
+      },
+      vm_size_map: {
+        "cp-1": { cpu: 4, memory_mb: 4096, disk_gb: 20 },
+        "worker-1": { cpu: 32, memory_mb: 16384, disk_gb: 100 },
+      },
+    },
+    {
+      nodes: [
+        {
+          node: "pve-a",
+          status: "online",
+          maxmem: 64 * 1024 ** 3,
+          mem: 0,
+          maxdisk: 500 * 1024 ** 3,
+          disk: 0,
+          maxcpu: 40,
+          cpu: 0,
+        },
+      ],
+      vms: [],
+      storages: [
+        {
+          node: "pve-a",
+          storage: "local-lvm",
+          content: ["images"],
+          active: 1,
+          enabled: 1,
+          avail: 400 * 1024 ** 3,
+        },
+      ],
+    }
+  );
+
+  assert.equal(board.vmSizeMap["cp-1"].cpu, 4);
+  assert.equal(board.vmSizeMap["worker-1"].cpu, 32);
+  assert.equal(board.hostCards[0].assignments.find((vm) => vm.name === "cp-1").cpu, 4);
+  assert.equal(board.hostCards[0].assignments.find((vm) => vm.name === "worker-1").cpu, 32);
+  assert.equal(validateProvisionPlacementBoard(board).ok, true);
+});
+
+test("placement validation rejects non-positive CPU sizing", () => {
+  const validation = validateProvisionPlacementBoard({
+    vmPlan: [{ name: "worker-1", label: "Worker 1" }],
+    vmNodeMap: { "worker-1": "pve-a" },
+    vmSizeMap: { "worker-1": { cpu: 0, memory_mb: 1024, disk_gb: 20 } },
+    vmStorageMap: { "worker-1": "local-lvm" },
+    hostCards: [],
+  });
+
+  assert.equal(validation.ok, false);
+  assert.match(validation.errors.join(" "), /CPU/);
+});
+
 test("placement board keeps the management VM fixed on its host and exposes its size", () => {
   const board = buildProvisionPlacementBoard(
     stepInputs,

@@ -8,7 +8,8 @@ alert; an external heartbeat is deliberately outside this version.
 
 ## Installation and notifications
 
-1. Complete **Provision NetBird bastion** in the wizard.
+1. Complete **Provision NetBird bastion** and **Configure NetBird Ingress** in
+   the wizard so the bastion routing and public wildcard DNS exist.
 2. Run **Install Gatus Status**. The installer checks the Twinbox ownership marker,
    discovers the existing Traefik network, entrypoint and certificate resolver,
    validates configuration with the pinned image, and checks public HTTPS.
