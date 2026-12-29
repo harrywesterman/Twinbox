@@ -27,16 +27,19 @@ def test_longhorn_csi_controllers_use_hard_anti_affinity():
     assert values["csi"]["podAntiAffinityPreset"] == "hard"
 
 
-def test_netbird_routers_have_reserved_resources_and_separate_nodes():
+def test_netbird_routers_have_reserved_resources_and_prefer_separate_nodes():
     deployment = yaml.safe_load(
         (REPO_ROOT / "gitops/platform-apps/netbird-routing-peers/deployment.yaml").read_text()
     )
     spec = deployment["spec"]["template"]["spec"]
-    terms = spec["affinity"]["podAntiAffinity"]["requiredDuringSchedulingIgnoredDuringExecution"]
+    terms = spec["affinity"]["podAntiAffinity"]["preferredDuringSchedulingIgnoredDuringExecution"]
     assert terms == [
         {
-            "labelSelector": {"matchLabels": deployment["spec"]["selector"]["matchLabels"]},
-            "topologyKey": "kubernetes.io/hostname",
+            "weight": 100,
+            "podAffinityTerm": {
+                "labelSelector": {"matchLabels": deployment["spec"]["selector"]["matchLabels"]},
+                "topologyKey": "kubernetes.io/hostname",
+            },
         }
     ]
     resources = spec["containers"][0]["resources"]
