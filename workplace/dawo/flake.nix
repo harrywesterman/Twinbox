@@ -219,6 +219,20 @@
           assert pam.login.rules.auth.sss.enable;
           assert pam.login.rules.account.sss.enable;
           assert pam.login.sssdStrictAccess;
+          assert lib.all
+            (
+              service:
+              let
+                control = pam.${service}.rules.account.sss.control;
+              in
+              lib.hasInfix "authinfo_unavail=ignore" control && lib.hasInfix "default=bad" control
+            )
+            [
+              "login"
+              "su"
+              "sudo"
+              "polkit-1"
+            ];
           assert directory.cache_credentials;
           assert settings.pam.offline_credentials_expiration == 3;
           assert directory.ldap_tls_reqcert == "demand";

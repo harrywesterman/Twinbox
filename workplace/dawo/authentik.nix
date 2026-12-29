@@ -59,5 +59,15 @@ in
       ldap_access_order = "filter";
       ldap_access_filter = "(&(ak-active=true)(memberOf=cn=dawo-workplace-users,ou=groups,${cfg.baseDN}))";
     };
+
+    # SSSD's strict account rule treats an unavailable SSSD daemon as an
+    # account denial, which would also block local recovery accounts when the
+    # bind secret is missing. Keep denying directory users, but let pam_unix
+    # decide for local users when SSSD cannot be reached.
+    security.pam.services = lib.genAttrs [ "login" "su" "sudo" "polkit-1" ] (_: {
+      rules.account.sss.control = lib.mkForce (
+        "[success=ok user_unknown=ignore authinfo_unavail=ignore default=bad]"
+      );
+    });
   };
 }

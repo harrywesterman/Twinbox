@@ -99,7 +99,7 @@ ls -l result/bin
 - Leg vast hoe het apparaat vóór de eerste login DNS, tijd, netwerk, CA-vertrouwen en het LDAP-zoekwachtwoord ontvangt. Test een koude start. Een bestand onder /run moet na iedere boot opnieuw worden aangeleverd. Gebruik voor blijvende opslag uitsluitend afgeschermde versleutelde opslag.
 - **Klaar zodra** beide profielen evalueren, een lege configuratie bruikbaar blijft en geen geheim in de afgeleide Nix-configuratie terechtkomt.
 
-### [ ] 4. Test Authentik en de volledige aanmeldketen
+### [x] 4. Test Authentik en de volledige aanmeldketen
 
 1. Maak in de pilot een aparte LDAP-provider met Direct bind, een zoekaccount met alleen de noodzakelijke directoryrechten, een toegestane gebruiker en een uitgesloten gebruiker. Gebruik de groep dawo-workplace-users. Controleer welke LDAP-attributen en groepsnamen de provider echt levert.
 2. Volg de outpost-instructies in de README. Gebruik OpenBao onder twinbox/global/dawo-ldap-outpost voor AUTHENTIK_HOST en AUTHENTIK_TOKEN. Houd het zoekwachtwoord gescheiden van het outpost-token. Geef de laptop geen toegang tot het outpost-token.
@@ -220,7 +220,9 @@ Voeg voor gewijzigde shellbestanden bash -n toe en voor JavaScript node --check.
 |---|---|---|---|---|
 | 0 | `feature/dawo-workplace` @ `a9bb8b86`; Mac + Proxmox `pve5` | `pytest tests/test_dawo_workplace.py`: 3 passed; voorzieningen geïnventariseerd | Afgerond | Zie `docs/plans/dawo-workplace-pilotverslag.md` |
 | 1–2 | VM `dawo-builder` x86-64, `a9bb8b86` + lokale wijzigingen | `nix fmt --check`, `nix flake check`, `#nextcloud-office`, `#vm`, lockfile ongewijzigd; QEMU-desktop, offline ODT/DOCX/ODS/ODP en tweede boot bewezen | 1 afgerond; 2 wacht op tweede-persoonacceptatie | README bijgewerkt; wijzigingen nog niet gecommit |
-| 3–5 | `a9bb8b86` + lokale wijzigingen; site-flake op de builder | 3: site-flake, beide profielen geëvalueerd, baseline/negatieve checks groen, koude start site-VM zonder LDAP | 3 afgerond; 4–5 open (cluster ontbreekt) | Authentik/Nextcloud-testomgeving op Proxmox inrichten |
+| 3 | `a9bb8b86` + lokale wijzigingen; site-flake op de builder | Site-flake, beide profielen geëvalueerd, baseline/negatieve checks groen, koude start site-VM zonder LDAP | Afgerond | Zie `docs/plans/dawo-workplace-pilotverslag.md` |
+| 4 | `feature/dawo-workplace` bovenop `4cab5df5`; cluster `prd`, private LDAPS-route, QEMU-site-VM | Authentik LDAP-provider/outpost/private route, attributen, SSSD, GDM-home, UID/GID, online/offline matrix, 3-daagse vervalproef en intrekkingsproef; PAM-fix voor lokale herstelroute toegevoegd en getest | Afgerond | Zie pilotverslag; offline cache-risico bij intrekking vastgelegd |
+| 5 | | Nextcloud syncclient, browserlogin/MFA, pilotmap, offline conflict en sessie-intrekking | Open | Volgende live taak op cluster `prd` |
 | 6–8 | | | Open | Beheer en herstel |
 | 9–11 | | | Open | Wizard, herhaling en vrijgave |
 
