@@ -45,6 +45,18 @@ def test_gateway_exposes_only_viewer_routes():
         assert not gateway.allowed_path(path)
 
 
+def test_proxy_requires_secret_and_exact_https_origin():
+    proxy = {"host": "vm.example.org", "secret": "a" * 64}
+    assert gateway.proxy_authorized(proxy["host"], "https://vm.example.org", proxy["secret"], proxy)
+    assert gateway.proxy_authorized(proxy["host"], None, proxy["secret"], proxy)
+    assert not gateway.proxy_authorized(
+        proxy["host"], "http://vm.example.org", proxy["secret"], proxy
+    )
+    assert not gateway.proxy_authorized("other.example.org", None, proxy["secret"], proxy)
+    assert not gateway.proxy_authorized(proxy["host"], None, "b" * 64, proxy)
+    assert not gateway.proxy_authorized(proxy["host"], None, "é", proxy)
+
+
 def test_gateway_authenticates_and_hides_upstream_details(tmp_path, monkeypatch):
     class Upstream(http.server.BaseHTTPRequestHandler):
         def do_GET(self):

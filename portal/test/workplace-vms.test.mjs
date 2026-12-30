@@ -129,6 +129,7 @@ test("create, start, stop and delete only the owner's workspace", async () => {
   const peers = [{ id: "alice-peer", user_id: "alice-id", connected: true, ip: "192.0.2.1" }];
   const groups = [];
   const policies = [];
+  const services = [];
   const devices = [];
   const guestRequests = [];
   const guestCommands = [];
@@ -195,7 +196,16 @@ test("create, start, stop and delete only the owner's workspace", async () => {
         exitcode: command.includes("is-active") && !switchRestarted ? 3 : 0,
       };
     } else if (route.endsWith("/peers")) data = peers;
-    else if (route.endsWith("/groups") && method === "GET") data = groups;
+    else if (route.endsWith("/reverse-proxies/domains"))
+      data = [{ type: "free", domain: "example.org", validated: true, supports_private: true }];
+    else if (route.endsWith("/reverse-proxies/services") && method === "GET") data = services;
+    else if (route.endsWith("/reverse-proxies/services") && method === "POST") {
+      data = { id: "viewer", ...body };
+      services.push(data);
+    } else if (route.includes("/reverse-proxies/services/") && method === "DELETE") {
+      services.length = 0;
+      data = {};
+    } else if (route.endsWith("/groups") && method === "GET") data = groups;
     else if (route.endsWith("/groups") && method === "POST") {
       data = { id: String(groups.length), ...body };
       groups.push(data);
@@ -248,7 +258,11 @@ test("create, start, stop and delete only the owner's workspace", async () => {
     await manager.operate("alice", "alice-id", "create");
     await manager.idle();
     assert.equal((await manager.read("alice")).status, "ready");
-    assert.equal((await manager.read("alice")).url, "http://vm.netbird.example:7443");
+    const workspace = await manager.read("alice");
+    assert.equal(workspace.url, "https://" + workspace.name + ".example.org/");
+    assert.equal(services[0].private, true);
+    assert.deepEqual(services[0].access_groups, [workspace.sourceGroup]);
+    assert.equal(guestRequests.at(-1).viewerProxy.secret, workspace.viewerProxy.secret);
     assert.ok(taskPolls > 301);
     assert.ok(guestCommands.some((command) => command.includes("set-environment")));
     assert.ok(guestCommands.some((command) => command.includes("restart")));
@@ -275,6 +289,7 @@ test("create, start, stop and delete only the owner's workspace", async () => {
     await manager.operate("alice", "alice-id", "delete");
     await manager.idle();
     assert.equal(await manager.read("alice"), null);
+    assert.equal(services.length, 0);
     assert.equal(vm, null);
   } finally {
     await fs.rm(directory, { recursive: true, force: true });

@@ -3,6 +3,7 @@
 import ipaddress
 import json
 import os
+import pwd
 import re
 import subprocess
 import time
@@ -132,7 +133,19 @@ def main():
         peers = [str(ipaddress.ip_address(value)) for value in request.get("peers", [peer])]
         if not peers:
             raise ValueError("No authorized peers")
-        (state / "owner.json").write_text(json.dumps({"peers": peers}))
+        owner = {"peers": peers}
+        if "viewerProxy" in request:
+            proxy = request["viewerProxy"]
+            if not re.fullmatch(r"[a-z0-9][a-z0-9.-]+", proxy.get("host", "")) or not re.fullmatch(
+                r"[a-f0-9]{64}", proxy.get("secret", "")
+            ):
+                raise ValueError("Invalid viewer proxy")
+            owner["proxy"] = proxy
+        elif (state / "owner.json").exists():
+            previous = json.loads((state / "owner.json").read_text())
+            if previous.get("proxy"):
+                owner["proxy"] = previous["proxy"]
+        (state / "owner.json").write_text(json.dumps(owner))
         if "sextant" in request:
             sextant = request["sextant"]
             if urlsplit(sextant["url"]).scheme != "https":
@@ -202,7 +215,8 @@ def main():
         request_path.unlink()
     if not (state / "owner.json").exists():
         return
-    peers = json.loads((state / "owner.json").read_text())["peers"]
+    owner = json.loads((state / "owner.json").read_text())
+    peers = owner["peers"]
     for _ in range(60):
         result = subprocess.run(["netbird", "status", "--json"], capture_output=True, text=True)
         if result.returncode == 0:
@@ -223,6 +237,8 @@ def main():
                     "port": 7443,
                     "authority": f"{hostname}:7443",
                 }
+                if owner.get("proxy"):
+                    config["proxy"] = owner["proxy"]
                 target = Path("/etc/twinbox/peer.json")
                 target.parent.mkdir(parents=True, exist_ok=True)
                 # The gateway runs as the workplace user. The enrollment umask
@@ -230,7 +246,11 @@ def main():
                 target.parent.chmod(0o755)
                 temporary = target.with_suffix(".tmp")
                 temporary.write_text(json.dumps(config))
-                temporary.chmod(0o644)
+                if owner.get("proxy"):
+                    os.chown(temporary, pwd.getpwnam("workplace").pw_uid, -1)
+                    temporary.chmod(0o600)
+                else:
+                    temporary.chmod(0o644)
                 temporary.replace(target)
                 return
         time.sleep(2)

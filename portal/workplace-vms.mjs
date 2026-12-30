@@ -386,7 +386,7 @@ export function createWorkspaceManager({
       // Re-run enrollment after the fleet switch so the current module writes
       // the NetBird DNS authority even when the template used an older one.
       await guest(state, { peer: state.peer, peers: state.peerAddresses });
-      await updateAddress(state);
+      await updateAddress(state, subject);
       await bird("/setup-keys/" + segment(state.keyId), "DELETE");
       delete state.keyId;
       delete state.pendingAction;
@@ -405,6 +405,12 @@ export function createWorkspaceManager({
         else throw new Error("Workspace VM not found");
       }
       if (action === "delete") {
+        const services = await bird("/reverse-proxies/services");
+        const viewer = services.find(
+          (entry) =>
+            entry.name === state.name && entry.domain === state.viewerProxy?.host && entry.private
+        );
+        if (viewer) await bird("/reverse-proxies/services/" + segment(viewer.id), "DELETE");
         if (!state.vmDeleted && state.vmid) {
           const current = await pve(vm(state) + "/status/current");
           if (current.status === "running")
@@ -466,14 +472,14 @@ export function createWorkspaceManager({
           await guest(state, { peer: state.peer, peers: addresses });
           state.peerAddresses = addresses;
         }
-        await updateAddress(state);
+        await updateAddress(state, subject);
         delete state.error;
       }
     }
     if (action !== "refresh") delete state.pendingAction;
     await save(subject, state);
   }
-  async function updateAddress(state) {
+  async function updateAddress(state, subject) {
     const peers = await bird("/peers");
     const groups = await bird("/groups");
     const group = groups.find((entry) => entry.id === state.targetGroup);
@@ -482,9 +488,86 @@ export function createWorkspaceManager({
     const hostname = String(target?.dns_label || "")
       .replace(/\.$/, "")
       .toLowerCase();
-    if (!/^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/.test(hostname) || !hostname.includes("."))
+    if (
+      !target?.id ||
+      !/^[0-9.]+$/.test(target.ip || "") ||
+      !/^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/.test(hostname) ||
+      !hostname.includes(".")
+    )
       throw new Error("Workspace NetBird DNS name unavailable");
-    state.url = "http://" + hostname + ":7443";
+    const domains = await bird("/reverse-proxies/domains");
+    const zones = domains.filter(
+      (entry) => entry.type === "free" && entry.validated && entry.supports_private
+    );
+    if (zones.length !== 1 || !/^[a-z0-9][a-z0-9.-]+$/.test(zones[0].domain))
+      throw new Error("NetBird private HTTPS domain unavailable");
+    const host = state.name + "." + zones[0].domain;
+    state.viewerProxy ||= { host, secret: crypto.randomBytes(32).toString("hex") };
+    if (state.viewerProxy.host !== host) throw new Error("Workspace viewer domain changed");
+    await save(subject, state);
+    const services = await bird("/reverse-proxies/services");
+    const existing = services.find((entry) => entry.name === state.name && entry.domain === host);
+    if (existing && !existing.private) throw new Error("Workspace viewer service is not private");
+    const payload = {
+      name: state.name,
+      domain: host,
+      enabled: true,
+      private: true,
+      access_groups: [state.sourceGroup],
+      mode: "http",
+      pass_host_header: true,
+      targets: [
+        {
+          target_type: "peer",
+          target_id: target.id,
+          host: target.ip,
+          port: 7443,
+          protocol: "http",
+          enabled: true,
+          options: { custom_headers: { "X-Twinbox-Viewer": state.viewerProxy.secret } },
+        },
+      ],
+      auth: { bearer_auth: { enabled: false } },
+    };
+    if (!existing) {
+      await bird("/reverse-proxies/services", "POST", payload);
+    } else if (
+      !state.viewerConfigured ||
+      !existing.enabled ||
+      JSON.stringify(existing.access_groups) !== JSON.stringify(payload.access_groups) ||
+      existing.targets?.[0]?.target_id !== target.id ||
+      existing.targets?.[0]?.host !== target.ip
+    ) {
+      await bird("/reverse-proxies/services/" + segment(existing.id), "PUT", payload);
+    }
+    const proxyConfigured = () =>
+      guestCommand(
+        state,
+        ["/run/current-system/sw/bin/grep", "-q", '"proxy"', "/etc/twinbox/peer.json"],
+        true
+      );
+    if (!state.viewerConfigured || (await proxyConfigured()) !== 0) {
+      await waitGuest(state);
+      await guest(state, {
+        peer: state.peer,
+        peers: state.peerAddresses,
+        viewerProxy: state.viewerProxy,
+      });
+      if ((await proxyConfigured()) !== 0)
+        throw new Error("Workspace viewer software update required");
+      const systemctl = "/run/current-system/sw/bin/systemctl";
+      await guestCommand(state, [systemctl, "--user", "-M", "workplace@", "daemon-reload"]);
+      await guestCommand(state, [
+        systemctl,
+        "--user",
+        "-M",
+        "workplace@",
+        "restart",
+        "app-org.twinbox.TailRemote.service",
+      ]);
+      state.viewerConfigured = true;
+    }
+    state.url = "https://" + host + "/";
   }
   function schedule(subject, userId, action, state) {
     if (active.has(subject)) return false;

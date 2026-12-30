@@ -78,7 +78,8 @@ def test_fleet_credentials_are_private_and_available_to_git(tmp_path):
     assert "password=test:token" in result.stdout
 
 
-def test_initial_enrollment_also_configures_owner_and_fleet(tmp_path, monkeypatch):
+@pytest.mark.parametrize("with_proxy", [False, True])
+def test_initial_enrollment_also_configures_owner_and_fleet(tmp_path, monkeypatch, with_proxy):
     runtime = tmp_path / "run"
     runtime.mkdir()
     request = {
@@ -95,6 +96,10 @@ def test_initial_enrollment_also_configures_owner_and_fleet(tmp_path, monkeypatc
             "credential": "test-token",
         },
     }
+    if with_proxy:
+        request["viewerProxy"] = {"host": "vm.example.org", "secret": "a" * 64}
+        monkeypatch.setattr(enroll.pwd, "getpwnam", lambda _: SimpleNamespace(pw_uid=1000))
+        monkeypatch.setattr(enroll.os, "chown", lambda *args: None)
     (runtime / "request.json").write_text(json.dumps(request))
     paths = {
         "/run/twinbox": runtime,
@@ -127,7 +132,11 @@ def test_initial_enrollment_also_configures_owner_and_fleet(tmp_path, monkeypatc
         == "vm.netbird.example:7443"
     )
     assert (tmp_path / "etc").stat().st_mode & 0o777 == 0o755
-    assert (tmp_path / "etc/peer.json").stat().st_mode & 0o777 == 0o644
+    assert (tmp_path / "etc/peer.json").stat().st_mode & 0o777 == (0o600 if with_proxy else 0o644)
+    if with_proxy:
+        assert (
+            json.loads((tmp_path / "etc/peer.json").read_text())["proxy"] == request["viewerProxy"]
+        )
     assert (tmp_path / "sextant/credential").read_text() == "test-token"
     fleet = tmp_path / "state/fleet"
     assert fleet.stat().st_mode & 0o777 == 0o700

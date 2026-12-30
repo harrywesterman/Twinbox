@@ -2,9 +2,11 @@
 
 import http.client
 import http.server
+import hmac
 import ipaddress
 import json
 import os
+import re
 import subprocess
 import threading
 from urllib.parse import urlsplit
@@ -36,6 +38,17 @@ def authorized(peer, host, origin, allowed_peer, authority):
     return same_peer and host == authority and origin in (None, "http://" + authority)
 
 
+def proxy_authorized(host, origin, supplied, proxy):
+    return bool(
+        proxy
+        and proxy.get("secret")
+        and re.fullmatch(r"[a-f0-9]{64}", supplied or "")
+        and host == proxy.get("host")
+        and origin in (None, "https://" + proxy["host"])
+        and hmac.compare_digest(supplied or "", proxy["secret"])
+    )
+
+
 class Gateway(http.server.BaseHTTPRequestHandler):
     def log_message(self, *_):
         pass
@@ -48,7 +61,13 @@ class Gateway(http.server.BaseHTTPRequestHandler):
         except (OSError, ValueError):
             self.send_error(503)
             return
-        if not any(
+        via_proxy = proxy_authorized(
+            self.headers.get("Host"),
+            self.headers.get("Origin"),
+            self.headers.get("X-Twinbox-Viewer"),
+            config.get("proxy"),
+        )
+        if not via_proxy and not any(
             authorized(
                 self.client_address[0],
                 self.headers.get("Host"),
@@ -75,7 +94,12 @@ class Gateway(http.server.BaseHTTPRequestHandler):
             key: value
             for key, value in self.headers.items()
             if key.lower() in ("content-type", "origin", "accept", "host", "range")
+            and not (via_proxy and key.lower() in ("host", "origin"))
         }
+        if via_proxy:
+            headers["Host"] = config["authority"]
+            if self.headers.get("Origin"):
+                headers["Origin"] = "http://" + config["authority"]
         headers["Cookie"] = "tr_auth=" + server.token
         connection = http.client.HTTPConnection("localhost", server.upstream, timeout=60)
         try:

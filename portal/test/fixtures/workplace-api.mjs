@@ -2,6 +2,7 @@ export function workplaceApiFixture(address) {
   const peers = [{ id: "owner-peer", user_id: "netbird-admin", connected: true, ip: address }];
   const groups = [];
   const policies = [];
+  const services = [];
   const devices = [];
   const guestRequests = [];
   let vm = null;
@@ -16,6 +17,20 @@ export function workplaceApiFixture(address) {
       if (route === "/api/users")
         return json([{ id: "netbird-admin", email: "admin@example.com", status: "active" }]);
       if (route === "/api/peers") return json(peers);
+      if (route === "/api/reverse-proxies/domains")
+        return json([
+          { type: "free", domain: "example.org", validated: true, supports_private: true },
+        ]);
+      if (route === "/api/reverse-proxies/services" && method === "GET") return json(services);
+      if (route === "/api/reverse-proxies/services" && method === "POST") {
+        const service = { id: "viewer", ...body };
+        services.push(service);
+        return json(service);
+      }
+      if (route.startsWith("/api/reverse-proxies/services/") && method === "DELETE") {
+        services.length = 0;
+        return json({});
+      }
       if (route === "/api/groups" && method === "GET") return json(groups);
       if (route === "/api/groups" && method === "POST") {
         const group = { id: "group-" + groups.length, ...body };
@@ -86,6 +101,7 @@ export function workplaceApiFixture(address) {
             hostname: "system-host",
             connected: true,
             ip: address,
+            dns_label: "vm.netbird.example",
           });
           groups.find((group) => group.name === vm.name + "-vm").peers = [{ id: "vm-peer" }];
         }
