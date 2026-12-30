@@ -77,6 +77,9 @@ spec:
               readOnly: true
             - name: portal-data
               mountPath: /data
+            - name: workplace-ca
+              mountPath: /etc/twinbox/workplace-ca
+              readOnly: true
       volumes:
         - name: portal-config
           secret:
@@ -84,3 +87,7 @@ spec:
         - name: portal-data
           persistentVolumeClaim:
             claimName: portal-data
+        - name: workplace-ca
+          secret:
+            secretName: twinbox-workplace-ca
+            optional: true

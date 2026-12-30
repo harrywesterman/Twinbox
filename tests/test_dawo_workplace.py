@@ -40,6 +40,29 @@ def test_personal_vm_runtime_secret_is_opt_in():
     assert secret["spec"]["secretStoreRef"]["name"] == "openbao"
 
 
+def test_site_gitops_wires_workplace_secrets_and_ca():
+    directory = REPO / "gitops/platform-apps/dawo-workplace"
+    documents = list(yaml.safe_load_all((directory / "externalsecrets.yaml").read_text()))
+    secrets = {(doc["metadata"]["namespace"], doc["metadata"]["name"]): doc for doc in documents}
+    runtime = secrets["twinbox-portal", "twinbox-workplace-runtime"]["spec"]
+    ca = secrets["twinbox-portal", "twinbox-workplace-ca"]["spec"]
+    assert runtime["data"][0]["remoteRef"]["key"] == "twinbox/global/twinbox-workplace"
+    assert ca["data"][0]["secretKey"] == "ca.crt"
+    assert secrets["sextant", "sextant"]["spec"]["dataFrom"][0]["extract"]["key"] == (
+        "twinbox/global/dawo-sextant"
+    )
+    deployment = load_yaml(REPO / "gitops/platform-apps/twinbox-portal/deployment.yaml")
+    pod = deployment["spec"]["template"]["spec"]
+    assert any(
+        v.get("secret", {}).get("secretName") == "twinbox-workplace-ca" for v in pod["volumes"]
+    )
+    app = load_yaml(REPO / "gitops/apps/dawo-sextant.yaml")
+    assert app["spec"]["sources"][0]["targetRevision"] in (WORKPLACE / "flake.lock").read_text()
+    assert app["spec"]["sources"][0]["helm"]["valueFiles"] == [
+        "$twinbox/workplace/dawo/sextant/values.yaml"
+    ]
+
+
 def test_portal_menu_supports_verified_email_and_respects_configuration():
     server = (REPO / "portal/server.mjs").read_text(encoding="utf-8")
     app = (REPO / "portal/src/App.jsx").read_text(encoding="utf-8")

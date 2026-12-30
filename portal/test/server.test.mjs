@@ -1913,6 +1913,11 @@ test("portal image copies server helper modules into the runtime image", async (
     /COPY authentik-admin\.mjs \.\/[\s\S]*CMD \["node", "server\.mjs"\]/,
     "expected the runtime image to include the portal helper module"
   );
+  const entrypoint = await fs.promises.readFile(
+    new URL("../entrypoint.sh", import.meta.url),
+    "utf8"
+  );
+  assert.match(entrypoint, /NODE_EXTRA_CA_CERTS=\/etc\/twinbox\/workplace-ca\/ca\.crt/);
   assert.match(
     dockerfile,
     /COPY mail-profile\.mjs \.\//,

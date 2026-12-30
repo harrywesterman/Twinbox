@@ -1,0 +1,38 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: dawo-sextant
+  namespace: argocd
+spec:
+  project: default
+  sources:
+    - repoURL: https://codeberg.org/DAWO/DAWO-Sextant.git
+      targetRevision: 4e91a08e246cc305d01e370c8a45f7e8930f604c
+      path: deploy/helm
+      helm:
+        releaseName: sextant
+        valueFiles:
+          - $twinbox/workplace/dawo/sextant/values.yaml
+        valuesObject:
+          publicUrl: https://sextant.__ZONE_NAME__
+          ingress:
+            host: sextant.__ZONE_NAME__
+          gitRemote:
+            url: https://forgejo.__ZONE_NAME__/twinbox-dawo-fleet/fleet.git
+          oidc:
+            issuer: https://authentik.__ZONE_NAME__/application/o/dawo-sextant/
+            clientId: __SEXTANT_OIDC_CLIENT_ID__
+          ownerGroups: admins
+          viewerGroups: ""
+    - repoURL: https://github.com/harrywesterman/Twinbox.git
+      targetRevision: main
+      ref: twinbox
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: sextant
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

@@ -244,6 +244,7 @@ export function createWorkspaceManager({
           newid: state.vmid,
           name: state.name,
           full: 1,
+          ...(config.proxmox.pool ? { pool: config.proxmox.pool } : {}),
         });
         await task(upid);
       } else {

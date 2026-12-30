@@ -47,6 +47,7 @@ test("create, start, stop and delete only the owner's workspace", async () => {
     } else if (route.endsWith("/cluster/resources")) data = vm ? [vm] : [];
     else if (route.endsWith("/cluster/nextid")) data = 123;
     else if (route.endsWith("/clone")) {
+      assert.equal(body.pool, "dawo");
       vm = { name: body.name, vmid: 123 };
       data = "task";
     } else if (route.endsWith("/status") && route.includes("/tasks/"))
@@ -96,7 +97,13 @@ test("create, start, stop and delete only the owner's workspace", async () => {
   };
   const manager = createWorkspaceManager({
     config: {
-      proxmox: { url: "https://pve.example", token: "test", node: "node", template: 100 },
+      proxmox: {
+        url: "https://pve.example",
+        token: "test",
+        node: "node",
+        template: 100,
+        pool: "dawo",
+      },
       netbird: {
         url: "https://bird.example",
         managementUrl: "https://bird.example",

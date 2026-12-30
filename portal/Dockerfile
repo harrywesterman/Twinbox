@@ -17,7 +17,9 @@ COPY authentik-admin.mjs ./
 COPY mail-profile.mjs ./
 COPY mailu-client.mjs ./
 COPY workplace-vms.mjs ./
+COPY entrypoint.sh ./
 COPY src/it-department-model.js ./src/it-department-model.js
 COPY --from=build /app/dist ./dist
 EXPOSE 8080
+ENTRYPOINT ["sh", "/app/entrypoint.sh"]
 CMD ["node", "server.mjs"]
