@@ -5,10 +5,55 @@ import path from "node:path";
 import test from "node:test";
 import {
   createWorkspaceManager,
+  decodeDexUserId,
+  matchDexUser,
   matchVerifiedUser,
   ownerPeers,
   workspaceName,
 } from "../workplace-vms.mjs";
+
+test("Dex identity requires the exact trusted issuer, connector and active subject", () => {
+  const encode = (subject, connector) => {
+    const a = Buffer.from(subject);
+    const b = Buffer.from(connector);
+    return Buffer.concat([Buffer.from([10, a.length]), a, Buffer.from([18, b.length]), b])
+      .toString("base64")
+      .replace(/=+$/, "");
+  };
+  const provider = {
+    id: "connector",
+    type: "oidc",
+    issuer: "https://auth.example/application/o/netbird/",
+  };
+  const user = {
+    id: encode("alice-sub", "connector"),
+    idp_id: "connector",
+    status: "active",
+    email: "",
+  };
+  assert.deepEqual(decodeDexUserId(user.id), { subject: "alice-sub", connector: "connector" });
+  assert.equal(matchDexUser([user], [provider], "alice-sub", provider.issuer), user.id);
+  assert.equal(matchDexUser([user], [provider], "bob-sub", provider.issuer), "");
+  assert.equal(matchDexUser([user], [provider], "alice-sub", "https://other.example/"), "");
+  assert.equal(
+    matchDexUser([{ ...user, idp_id: "other" }], [provider], "alice-sub", provider.issuer),
+    ""
+  );
+  assert.equal(matchDexUser([user, user], [provider], "alice-sub", provider.issuer), "");
+  for (const flags of [
+    { is_blocked: true },
+    { is_service_user: true },
+    { pending_approval: true },
+    { status: "invited" },
+  ]) {
+    assert.equal(
+      matchDexUser([{ ...user, ...flags }], [provider], "alice-sub", provider.issuer),
+      ""
+    );
+  }
+  assert.equal(decodeDexUserId(user.id + "AAAA"), null);
+  assert.equal(decodeDexUserId("not a dex id"), null);
+});
 
 test("workspace names and NetBird peers are bound to the identity", () => {
   assert.equal(workspaceName("alice"), workspaceName("alice"));

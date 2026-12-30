@@ -1,7 +1,9 @@
 import crypto from "node:crypto";
+import { Buffer } from "node:buffer";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { setTimeout } from "node:timers";
+import { URL } from "node:url";
 
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const segment = (value) => encodeURIComponent(String(value));
@@ -29,9 +31,68 @@ export function matchVerifiedUser(users, email) {
   return typeof user.id === "string" ? user.id.trim() : "";
 }
 
+// NetBird's embedded Dex uses a base64-encoded protobuf containing the
+// upstream subject and connector ID. Only accept its canonical two-field form.
+export function decodeDexUserId(id) {
+  if (typeof id !== "string" || !/^[A-Za-z0-9+/]+={0,2}$/.test(id) || id.length > 1024) return null;
+  const bytes = Buffer.from(id, "base64");
+  if (bytes.toString("base64").replace(/=+$/, "") !== id.replace(/=+$/, "")) return null;
+  let offset = 0;
+  function field(tag) {
+    if (bytes[offset++] !== tag) throw new Error("Invalid Dex ID");
+    let length = 0;
+    let shift = 0;
+    let byte;
+    do {
+      if (offset >= bytes.length || shift > 14) throw new Error("Invalid Dex ID");
+      byte = bytes[offset++];
+      length |= (byte & 127) << shift;
+      shift += 7;
+    } while (byte & 128);
+    if (!length || offset + length > bytes.length) throw new Error("Invalid Dex ID");
+    const value = bytes.subarray(offset, offset + length).toString("utf8");
+    offset += length;
+    return value;
+  }
+  try {
+    const subject = field(10);
+    const connector = field(18);
+    return offset === bytes.length ? { subject, connector } : null;
+  } catch {
+    return null;
+  }
+}
+
+export function matchDexUser(users, providers, subject, expectedIssuer) {
+  if (!subject || !expectedIssuer || !Array.isArray(users) || !Array.isArray(providers)) return "";
+  const normalize = (value) => String(value || "").replace(/\/$/, "");
+  const trusted = providers.filter(
+    (provider) =>
+      provider.type === "oidc" && normalize(provider.issuer) === normalize(expectedIssuer)
+  );
+  if (trusted.length !== 1 || !trusted[0].id) return "";
+  const matches = users.filter((user) => {
+    const decoded = decodeDexUserId(user.id);
+    return (
+      decoded?.subject === subject &&
+      decoded.connector === trusted[0].id &&
+      user.idp_id === trusted[0].id
+    );
+  });
+  if (matches.length !== 1) return "";
+  const user = matches[0];
+  return user.status === "active" &&
+    !user.is_service_user &&
+    !user.is_blocked &&
+    !user.pending_approval
+    ? user.id
+    : "";
+}
+
 export function createWorkspaceManager({
   config,
   directory,
+  portalIssuer,
   fetcher = globalThis.fetch,
   sleep = delay,
 }) {
@@ -449,8 +510,22 @@ export function createWorkspaceManager({
       }
     }
   }
-  async function resolveUser(email) {
-    return matchVerifiedUser(await bird("/users?service_user=false"), email);
+  async function resolveUser(email, subject) {
+    const users = await bird("/users?service_user=false");
+    // Twinbox provisions the Authentik NetBird application with this slug.
+    // An explicit issuer supports installations with a different slug.
+    let expectedIssuer = config.netbird.oidcIssuer;
+    if (!expectedIssuer && portalIssuer) {
+      const portal = new URL(portalIssuer);
+      if (portal.protocol === "https:" && /^\/application\/o\/[^/]+\/?$/.test(portal.pathname)) {
+        expectedIssuer = new URL("/application/o/netbird/", portal).href;
+      }
+    }
+    if (subject && expectedIssuer) {
+      const providers = await bird("/identity-providers");
+      return matchDexUser(users, providers, subject, expectedIssuer);
+    }
+    return matchVerifiedUser(users, email);
   }
   return {
     read,

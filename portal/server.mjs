@@ -96,6 +96,7 @@ if (process.env.TWINBOX_WORKPLACE_CONFIG || process.env.TWINBOX_WORKPLACE_CONFIG
   }
   workplaceManager = createWorkspaceManager({
     config,
+    portalIssuer: issuer,
     directory: path.join(dataDir, "workplaces"),
   });
   const reconcile = () =>
@@ -1112,9 +1113,9 @@ app.get("/auth/logout", (req, res) => {
 
 async function workplaceIdentity(session, res) {
   if (session.netbirdUserId) return session.netbirdUserId;
-  if (session.verifiedNetbirdEmail) {
+  if (session.sub || session.verifiedNetbirdEmail) {
     try {
-      const id = await workplaceManager.resolveUser(session.verifiedNetbirdEmail);
+      const id = await workplaceManager.resolveUser(session.verifiedNetbirdEmail, session.sub);
       if (id) return id;
     } catch {
       res.status(503).json({ error: "NetBird-identiteit kon niet worden gecontroleerd" });

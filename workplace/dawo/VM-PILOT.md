@@ -29,13 +29,16 @@ voordat je die opruimt. De Portal gebruikt een volledige clone.
 
 ## Site en identiteit
 
-De Portal gebruikt de ondertekende ID-tokenclaim `netbird_user_id` met de
-bijbehorende NetBird user-ID. Zonder die claim kan de Portal een ondertekend
-`email` met `email_verified: true` koppelen aan precies één actieve reguliere
-NetBird-gebruiker. Gebruik dezelfde vertrouwde Authentik-identiteit en unieke
-geverifieerde e-mailadressen voor beide systemen. De NetBird-token moet dan
-ook gebruikers kunnen lezen. Een nieuwe Portal-aanmelding is nodig na wijziging
-van de claims.
+De Portal gebruikt de ondertekende ID-tokenclaim `netbird_user_id` als die
+aanwezig is. Voor NetBird met embedded Dex koppelt de Portal anders het
+geverifieerde OIDC-subject aan de Dex-ID van precies één actieve gebruiker.
+De connector moet bij de vertrouwde NetBird OIDC-issuer horen. Twinbox leidt
+de NetBird-issuer af uit de Authentik-portalissuer en de applicatieslug
+`netbird`. Stel bij een afwijkende installatie `netbird.oidcIssuer` in de
+runtimeconfiguratie in. Zonder herkenbare Authentik-issuer wordt een ondertekend
+`email` met `email_verified: true` gebruikt. De NetBird-token moet gebruikers
+en identity providers kunnen lezen. Een nieuwe Portal-aanmelding is nodig na
+wijziging van de claims.
 Laat gebruikers de claim of de gebruikte geverifieerde e-mailidentiteit niet
 zelf wijzigen zonder verificatie. Een NetBird user-ID hoeft niet gelijk te
 zijn aan het OIDC-subject.
