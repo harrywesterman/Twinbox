@@ -24,9 +24,9 @@ sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plug
 Because packages are public, no login should be required. Check:
 
 ```bash
-docker pull ghcr.io/harrywesterman/twinbox-manager-api:sha-f699395
-docker pull ghcr.io/harrywesterman/twinbox-manager-worker:sha-f699395
-docker pull ghcr.io/harrywesterman/twinbox-manager-web:sha-f699395
+docker pull ghcr.io/harrywesterman/twinbox-manager-api:sha-e4723e9
+docker pull ghcr.io/harrywesterman/twinbox-manager-worker:sha-e4723e9
+docker pull ghcr.io/harrywesterman/twinbox-manager-web:sha-e4723e9
 ```
 
 If this fails, verify image names/tags and package visibility in GitHub package settings.
