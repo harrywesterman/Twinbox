@@ -26,7 +26,7 @@ Complete reference for the `.env` file used by the Twinbox manager stack.
 
 | Variable | Example | Description |
 |----------|---------|-------------|
-| `TWINBOX_IMAGE_TAG` | `sha-e4723e9` | GHCR image tag for all three manager services |
+| `TWINBOX_IMAGE_TAG` | `sha-78f29fa` | GHCR image tag for all three manager services |
 
 ## Pinned Tool Versions
 
