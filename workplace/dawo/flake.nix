@@ -1,5 +1,5 @@
 {
-  description = "Twinbox GNOME workplace on DAWO Core";
+  description = "Twinbox workplace on DAWO Core";
 
   inputs.dawo.url = "git+https://codeberg.org/DAWO/DAWO-Core?rev=aba3184760bf428cbeb83e6bfa006889f957d564";
 
@@ -180,15 +180,80 @@
     in
     {
       nixosConfigurations.twinbox-dawo-vm = vm;
+      nixosConfigurations.personal = vm.extendModules { modules = [ self.nixosModules.personal ]; };
+      nixosConfigurations.appliance = dawo.inputs.nixpkgs.lib.nixosSystem {
+        inherit system;
+        modules = [ (import ./appliance.nix { inherit dawo workplace; }) ];
+      };
+      nixosConfigurations.fleetExample =
+        (dawo.inputs.sextant.lib.generator.mkFleet {
+          nixpkgs = dawo.inputs.nixpkgs;
+          inherit system;
+          coreModules = [ ];
+          hardwareProfiles.vm = self.nixosModules.fleet;
+          specialArgsFor = _: { inputs = dawo.inputs; };
+          fleet = {
+            version = 3;
+            console.url = "https://sextant.example.org";
+            devices.twinbox-dawo-example = {
+              hardware = "vm";
+              class = "desktop";
+              groups = [ ];
+            };
+          };
+        }).twinbox-dawo-example;
+      nixosModules.personal = import ./personal.nix;
+      nixosModules.appliance = import ./appliance.nix { inherit dawo workplace; };
+      nixosModules.fleet = import ./fleet.nix { inherit dawo workplace; };
       nixosModules.default = workplace;
       nixosModules.laptop = import ./laptop.nix { inherit dawo workplace; };
 
       packages.${system} = {
+        proxmox = import ./proxmox-image.nix {
+          inherit pkgs lib;
+          inherit (self.nixosConfigurations.appliance) config;
+          nixpkgs = dawo.inputs.nixpkgs;
+        };
+        personal = self.nixosConfigurations.personal.config.system.build.vm;
+        tailremote = import ./tailremote.nix { inherit pkgs; };
         nextcloud-office = office;
         vm = vm.config.system.build.vm;
       };
 
       checks.${system} = {
+        fleet =
+          let
+            config = self.nixosConfigurations.fleetExample.config;
+          in
+          assert config.sextant.deviceTag == "twinbox-dawo-example";
+          assert config.services.sextant-agent.enable;
+          assert !config.services.comin.enable;
+          assert config.systemd.timers.twinbox-fleet-update.timerConfig.OnBootSec == "30min";
+          assert
+            config.systemd.services.twinbox-fleet-update.unitConfig.ConditionPathExists
+            == "/var/lib/twinbox/fleet/fleet.json";
+          assert !config.dawo.identity.enable;
+          assert !config.sextant.disk.defaultLayout;
+          assert builtins.isString config.system.build.toplevel.drvPath;
+          pkgs.runCommand "twinbox-dawo-fleet-check" { } ''
+            touch "$out"
+          '';
+        personal =
+          let
+            config = self.nixosConfigurations.personal.config;
+          in
+          assert !config.dawo.bootstrapUser.enable;
+          assert !config.dawo.identity.enable;
+          assert config.services.displayManager.autoLogin.user == "workplace";
+          assert config.services.displayManager.autoLogin.enable;
+          assert config.users.users.workplace.hashedPassword == "!";
+          assert !config.services.openssh.enable;
+          assert config.systemd.user.services ? "app-org.twinbox.TailRemote";
+          assert config.dawo.desktop.plasma.enable;
+          assert !config.dawo.desktop.gnome.enable;
+          pkgs.runCommand "twinbox-dawo-personal-check" { } ''
+            touch "$out"
+          '';
         inherit (self.packages.${system}) nextcloud-office vm;
         inherit baseline desktop invalidInputsRejected;
         laptop =

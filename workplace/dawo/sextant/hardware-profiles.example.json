@@ -1,0 +1,10 @@
+[
+  {
+    "name": "vm",
+    "vendor": "Proxmox",
+    "models": ["QEMU"],
+    "notes": "Personal Twinbox DAWO VM",
+    "disko": "Proxmox-managed ext4 root",
+    "steps": []
+  }
+]

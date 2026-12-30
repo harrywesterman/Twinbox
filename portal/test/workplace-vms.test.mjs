@@ -1,0 +1,142 @@
+import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+import {
+  createWorkspaceManager,
+  matchVerifiedUser,
+  ownerPeers,
+  workspaceName,
+} from "../workplace-vms.mjs";
+
+test("workspace names and NetBird peers are bound to the identity", () => {
+  assert.equal(workspaceName("alice"), workspaceName("alice"));
+  assert.notEqual(workspaceName("alice"), workspaceName("bob"));
+  assert.deepEqual(ownerPeers([{ user_id: "bob", connected: true, ip: "peer" }], "alice"), []);
+});
+
+test("verified email mapping requires one active regular NetBird user", () => {
+  const alice = { id: "alice-id", email: "Alice@example.org", status: "active" };
+  assert.equal(matchVerifiedUser([alice], " alice@example.org "), "alice-id");
+  assert.equal(matchVerifiedUser([alice], ""), "");
+  assert.equal(matchVerifiedUser([alice, { ...alice, id: "other" }], alice.email), "");
+  assert.equal(matchVerifiedUser([{ ...alice, is_service_user: true }], alice.email), "");
+  assert.equal(matchVerifiedUser([{ ...alice, is_blocked: true }], alice.email), "");
+  assert.equal(matchVerifiedUser([{ ...alice, pending_approval: true }], alice.email), "");
+  assert.equal(matchVerifiedUser([{ ...alice, status: "invited" }], alice.email), "");
+});
+
+test("create, start, stop and delete only the owner's workspace", async () => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), "workplace-test-"));
+  const peers = [{ id: "alice-peer", user_id: "alice-id", connected: true, ip: "192.0.2.1" }];
+  const groups = [];
+  const policies = [];
+  const devices = [];
+  const guestRequests = [];
+  let vm = null;
+  const fetcher = async (url, options) => {
+    const route = new URL(url).pathname;
+    const method = options.method;
+    const body = options.body ? JSON.parse(options.body) : {};
+    let data;
+    if (route.endsWith("/devices") && method === "GET") data = devices;
+    else if (route.endsWith("/devices") && method === "POST") {
+      devices.push(body);
+      data = { credential: "device-credential" };
+    } else if (route.endsWith("/cluster/resources")) data = vm ? [vm] : [];
+    else if (route.endsWith("/cluster/nextid")) data = 123;
+    else if (route.endsWith("/clone")) {
+      vm = { name: body.name, vmid: 123 };
+      data = "task";
+    } else if (route.endsWith("/status") && route.includes("/tasks/"))
+      data = { status: "stopped", exitstatus: "OK" };
+    else if (route.endsWith("/config")) data = vm;
+    else if (route.endsWith("/status/current")) data = { status: vm.status || "stopped" };
+    else if (route.endsWith("/status/start")) {
+      vm.status = "running";
+      data = "task";
+    } else if (route.endsWith("/status/shutdown")) {
+      assert.equal(body.forceStop, 0);
+      vm.status = "stopped";
+      data = "task";
+    } else if (route.endsWith("/agent/ping")) data = {};
+    else if (route.endsWith("/agent/file-write")) {
+      const request = JSON.parse(body.content);
+      guestRequests.push(request);
+      if (request.setupKey)
+        peers.push({ id: "vm-peer", hostname: vm.name, connected: true, ip: "192.0.2.2" });
+      data = {};
+    } else if (route.endsWith("/agent/exec")) data = { pid: 1 };
+    else if (route.endsWith("/agent/exec-status")) data = { exited: true, exitcode: 0 };
+    else if (route.endsWith("/peers")) data = peers;
+    else if (route.endsWith("/groups") && method === "GET") data = groups;
+    else if (route.endsWith("/groups") && method === "POST") {
+      data = { id: String(groups.length), ...body };
+      groups.push(data);
+    } else if (route.includes("/groups/") && method === "PUT") data = {};
+    else if (route.endsWith("/policies") && method === "GET") data = policies;
+    else if (route.endsWith("/policies") && method === "POST") {
+      data = { id: "policy", ...body };
+      policies.push(data);
+    } else if (route.endsWith("/setup-keys")) data = { id: "key", key: "temporary" };
+    else if (method === "DELETE") {
+      if (route.endsWith("/123")) vm = null;
+      data = {};
+    } else throw new Error("Unexpected route " + route);
+    return { ok: true, json: async () => ({ data }) };
+  };
+  const unwrap = async (url, options) => {
+    const response = await fetcher(url, options);
+    if (url.includes("/api/") && !url.includes("/api2/")) {
+      const payload = await response.json();
+      return { ...response, json: async () => payload.data };
+    }
+    return response;
+  };
+  const manager = createWorkspaceManager({
+    config: {
+      proxmox: { url: "https://pve.example", token: "test", node: "node", template: 100 },
+      netbird: {
+        url: "https://bird.example",
+        managementUrl: "https://bird.example",
+        token: "test",
+      },
+      sextant: { url: "https://sextant.example", token: "test", hardware: "vm" },
+    },
+    directory,
+    fetcher: unwrap,
+    sleep: async () => {},
+  });
+  try {
+    await manager.operate("alice", "alice-id", "create");
+    await manager.idle();
+    assert.equal((await manager.read("alice")).status, "ready");
+    assert.equal(policies[0].rules[0].bidirectional, false);
+    assert.deepEqual(policies[0].rules[0].ports, ["7443"]);
+    assert.equal(policies[0].rules[1].protocol, "udp");
+    const saved = await fs.readFile(path.join(directory, workspaceName("alice") + ".json"), "utf8");
+    assert.doesNotMatch(saved, /temporary|device-credential/);
+    await assert.rejects(manager.operate("alice", "bob-id", "delete"), /identity/);
+    assert.equal(await manager.read("bob"), null);
+    peers[0].ip = "192.0.2.3";
+    await manager.reconcile();
+    await manager.idle();
+    assert.deepEqual((await manager.read("alice")).peerAddresses, ["192.0.2.3"]);
+    assert.deepEqual(guestRequests.at(-1).peers, ["192.0.2.3"]);
+    for (const [action, status] of [
+      ["stop", "stopped"],
+      ["start", "running"],
+    ]) {
+      await manager.operate("alice", "alice-id", action);
+      await manager.idle();
+      assert.equal((await manager.read("alice")).status, status);
+    }
+    await manager.operate("alice", "alice-id", "delete");
+    await manager.idle();
+    assert.equal(await manager.read("alice"), null);
+    assert.equal(vm, null);
+  } finally {
+    await fs.rm(directory, { recursive: true, force: true });
+  }
+});

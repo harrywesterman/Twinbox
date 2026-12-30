@@ -11,6 +11,7 @@ import {
 import { buildAdminAppsViewModel } from "./admin-apps-model.js";
 import { buildObservabilityViewModel } from "./admin-observability-model.js";
 import AdminSecurityPage from "./AdminSecurityPage.jsx";
+import WorkplacePage from "./WorkplacePage.jsx";
 import {
   buildAdminAppInstallPath,
   buildBundleInstallSummary,
@@ -692,6 +693,7 @@ function MenuPopover({
   canManageApps,
   canManageUsers,
   zoneName,
+  hasWorkplace,
 }) {
   if (!visible) {
     return null;
@@ -706,6 +708,17 @@ function MenuPopover({
 
   return (
     <div className="menu-popover" role="menu">
+      {hasWorkplace && (
+        <button
+          type="button"
+          onClick={() => {
+            onNavigate("/workplace");
+            onClose();
+          }}
+        >
+          Mijn DAWO-werkplek
+        </button>
+      )}
       <button
         type="button"
         onClick={() => {
@@ -830,6 +843,7 @@ function PortalHeader({
           ☰
         </button>
         <MenuPopover
+          hasWorkplace={Boolean(session?.workplaceEnabled)}
           visible={menuOpen}
           onNavigate={onNavigate}
           onLogout={onLogout}
@@ -4827,6 +4841,7 @@ export default function App() {
       />
 
       <section className="portal-content">
+        {route === "/workplace" ? <WorkplacePage /> : null}
         {route === "/" ? <HomePage config={config} navigate={navigate} isAdmin={isAdmin} /> : null}
         {route.startsWith("/apps/") ? (
           <AppDetailPage card={currentApp} onNavigate={navigate} />

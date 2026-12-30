@@ -1,0 +1,444 @@
+import crypto from "node:crypto";
+import fs from "node:fs/promises";
+import path from "node:path";
+import { setTimeout } from "node:timers";
+
+const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const segment = (value) => encodeURIComponent(String(value));
+
+export function workspaceName(subject) {
+  return "twinbox-dawo-" + crypto.createHash("sha256").update(subject).digest("hex").slice(0, 16);
+}
+
+export function ownerPeers(peers, userId) {
+  if (!userId) return [];
+  return peers.filter((peer) => peer.user_id === userId && peer.connected && peer.ip);
+}
+
+export function matchVerifiedUser(users, email) {
+  if (!Array.isArray(users) || typeof email !== "string" || !email.trim()) return "";
+  const matches = users.filter(
+    (user) =>
+      user.is_service_user !== true &&
+      typeof user.email === "string" &&
+      user.email.trim().toLowerCase() === email.trim().toLowerCase()
+  );
+  if (matches.length !== 1) return "";
+  const user = matches[0];
+  if (user.is_blocked || user.pending_approval || user.status !== "active") return "";
+  return typeof user.id === "string" ? user.id.trim() : "";
+}
+
+export function createWorkspaceManager({
+  config,
+  directory,
+  fetcher = globalThis.fetch,
+  sleep = delay,
+}) {
+  let queue = Promise.resolve();
+  const active = new Set();
+  const filename = (subject) => path.join(directory, workspaceName(subject) + ".json");
+  async function read(subject) {
+    try {
+      return JSON.parse(await fs.readFile(filename(subject), "utf8"));
+    } catch (error) {
+      if (error.code === "ENOENT") return null;
+      throw error;
+    }
+  }
+  async function save(subject, state) {
+    await fs.mkdir(directory, { recursive: true, mode: 0o700 });
+    const temporary = filename(subject) + ".tmp";
+    await fs.writeFile(temporary, JSON.stringify(state), { mode: 0o600 });
+    await fs.rename(temporary, filename(subject));
+  }
+  async function request(base, authorization, route, method = "GET", body) {
+    const response = await fetcher(base.replace(/\/$/, "") + route, {
+      method,
+      headers: { Authorization: authorization, "Content-Type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: globalThis.AbortSignal.timeout(30000),
+    });
+    if (!response.ok) throw new Error("External API request failed (" + response.status + ")");
+    if (response.status === 204) return null;
+    return response.json();
+  }
+  const pve = async (route, method, body) => {
+    const result = await request(
+      config.proxmox.url + "/api2/json",
+      "PVEAPIToken=" + config.proxmox.token,
+      route,
+      method,
+      body
+    );
+    return result.data;
+  };
+  const bird = (route, method, body) =>
+    request(config.netbird.url + "/api", "Token " + config.netbird.token, route, method, body);
+  const sextant = (route, method, body) =>
+    request(config.sextant.url + "/api/v1", "Bearer " + config.sextant.token, route, method, body);
+  const node = "/nodes/" + segment(config.proxmox.node);
+  const vm = (state) => node + "/qemu/" + state.vmid;
+  async function task(upid) {
+    if (!upid) throw new Error("Missing Proxmox task");
+    for (let attempt = 0; attempt < 300; attempt++) {
+      const status = await pve(node + "/tasks/" + segment(upid) + "/status");
+      if (status.status === "stopped") {
+        if (status.exitstatus !== "OK") throw new Error("Proxmox task failed");
+        return;
+      }
+      await sleep(2000);
+    }
+    throw new Error("Proxmox task timed out");
+  }
+  async function checkVm(state) {
+    const current = await pve(vm(state) + "/config");
+    if (current.name !== state.name || Number(state.vmid) === Number(config.proxmox.template)) {
+      throw new Error("VM identity mismatch");
+    }
+  }
+  async function guest(state, requestBody) {
+    await pve(vm(state) + "/agent/file-write", "POST", {
+      file: "/run/twinbox/request.json",
+      content: JSON.stringify(requestBody),
+    });
+    const result = await pve(vm(state) + "/agent/exec", "POST", {
+      command: ["/run/current-system/sw/bin/systemctl", "start", "twinbox-personal-enroll.service"],
+    });
+    for (let i = 0; i < 120; i++) {
+      const status = await pve(vm(state) + "/agent/exec-status?pid=" + result.pid);
+      if (status.exited) {
+        if (status.exitcode !== 0) throw new Error("Guest enrollment failed");
+        return;
+      }
+      await sleep(2000);
+    }
+    throw new Error("Guest enrollment timed out");
+  }
+  async function waitGuest(state) {
+    for (let i = 0; i < 120; i++) {
+      try {
+        await pve(vm(state) + "/agent/ping", "POST");
+        return;
+      } catch {
+        await sleep(2000);
+      }
+    }
+    throw new Error("Guest agent unavailable");
+  }
+  async function waitFleet(state) {
+    for (let attempt = 0; attempt < 180; attempt++) {
+      const result = await pve(vm(state) + "/agent/exec", "POST", {
+        command: [
+          "/run/current-system/sw/bin/systemctl",
+          "is-active",
+          "--quiet",
+          "twinbox-fleet-switch.service",
+        ],
+      });
+      let status;
+      for (let poll = 0; poll < 30; poll++) {
+        status = await pve(vm(state) + "/agent/exec-status?pid=" + result.pid);
+        if (status.exited) break;
+        await sleep(1000);
+      }
+      if (status?.exited && status.exitcode === 0) return;
+      await sleep(5000);
+    }
+    throw new Error("Sextant configuration switch timed out");
+  }
+  async function ensureNetwork(state, userId) {
+    const peers = await bird("/peers");
+    const sources = ownerPeers(peers, userId);
+    const groups = await bird("/groups");
+    if (!sources.length) {
+      const source = groups.find((entry) => entry.name === state.name + "-owner");
+      if (source)
+        await bird("/groups/" + segment(source.id), "PUT", { name: source.name, peers: [] });
+      throw new Error("No connected NetBird peer for this account");
+    }
+    for (const [field, suffix, members] of [
+      ["sourceGroup", "-owner", sources.map((peer) => peer.id)],
+      ["targetGroup", "-vm", null],
+    ]) {
+      const name = state.name + suffix;
+      let group = groups.find((entry) => entry.name === name);
+      if (!group) group = await bird("/groups", "POST", { name, peers: members || [] });
+      if (members) await bird("/groups/" + segment(group.id), "PUT", { name, peers: members });
+      state[field] = group.id;
+    }
+    const policies = await bird("/policies");
+    const existing = policies.find((entry) => entry.name === state.name);
+    if (!existing)
+      await bird("/policies", "POST", {
+        name: state.name,
+        enabled: true,
+        rules: [
+          {
+            name: state.name + "-viewer",
+            enabled: true,
+            action: "accept",
+            bidirectional: false,
+            protocol: "tcp",
+            ports: ["7443"],
+            sources: [state.sourceGroup],
+            destinations: [state.targetGroup],
+          },
+          {
+            name: state.name + "-webrtc",
+            enabled: true,
+            action: "accept",
+            bidirectional: true,
+            protocol: "udp",
+            port_ranges: [{ start: 1024, end: 65535 }],
+            sources: [state.sourceGroup],
+            destinations: [state.targetGroup],
+          },
+        ],
+      });
+    state.peer = sources[0].ip;
+    return sources;
+  }
+  async function enrollSextant(state, subject) {
+    const devices = await sextant("/devices");
+    const existing = devices.find((device) => device.tag === state.name);
+    if (
+      existing &&
+      (existing.assignedUser !== subject || existing.hardware !== config.sextant.hardware)
+    ) {
+      throw new Error("Sextant device identity mismatch");
+    }
+    const result = existing
+      ? await sextant("/devices/" + segment(state.name) + "/credential", "POST")
+      : await sextant("/devices", "POST", {
+          tag: state.name,
+          hardware: config.sextant.hardware,
+          class: "desktop",
+          assignedUser: subject,
+          groups: config.sextant.groups || [],
+        });
+    state.sextantEnrolled = true;
+    await save(subject, state);
+    if (!result.credential) throw new Error("Sextant credential unavailable");
+    return {
+      url: config.sextant.url,
+      tag: state.name,
+      branch: config.sextant.branch || "main",
+      fleetRepoUrl: config.sextant.fleetRepoUrl,
+      credential: result.credential,
+    };
+  }
+  async function run(subject, userId, action, state) {
+    if (action === "create") {
+      state ||= { name: workspaceName(subject), subject, userId, status: "provisioning" };
+      state.pendingAction = "create";
+      await save(subject, state);
+      await ensureNetwork(state, userId);
+      await save(subject, state);
+      const resources = await pve("/cluster/resources?type=vm");
+      let existing = resources.find((entry) => entry.name === state.name);
+      if (!existing) {
+        state.vmid = Number(await pve("/cluster/nextid"));
+        await save(subject, state);
+        const upid = await pve(node + "/qemu/" + config.proxmox.template + "/clone", "POST", {
+          newid: state.vmid,
+          name: state.name,
+          full: 1,
+        });
+        await task(upid);
+      } else {
+        if (Number(existing.vmid) !== Number(state.vmid)) throw new Error("VM name collision");
+      }
+      await checkVm(state);
+      const current = await pve(vm(state) + "/status/current");
+      if (current.status !== "running") await task(await pve(vm(state) + "/status/start", "POST"));
+      await waitGuest(state);
+      const sextantIdentity = await enrollSextant(state, subject);
+      await save(subject, state);
+      if (state.keyId) {
+        await bird("/setup-keys/" + segment(state.keyId), "DELETE");
+        delete state.keyId;
+        await save(subject, state);
+      }
+      const key = await bird("/setup-keys", "POST", {
+        name: state.name,
+        type: "one-off",
+        expires_in: 86400,
+        usage_limit: 1,
+        auto_groups: [state.targetGroup],
+        ephemeral: false,
+      });
+      state.keyId = key.id;
+      await save(subject, state);
+      await guest(state, {
+        setupKey: key.key,
+        managementUrl: config.netbird.managementUrl,
+        hostname: state.name,
+        peer: state.peer,
+        peers: (await ensureNetwork(state, userId)).map((p) => p.ip),
+        sextant: sextantIdentity,
+      });
+      await waitFleet(state);
+      state.peerAddresses = (await ensureNetwork(state, userId)).map((p) => p.ip).sort();
+      await updateAddress(state);
+      await bird("/setup-keys/" + segment(state.keyId), "DELETE");
+      delete state.keyId;
+      delete state.pendingAction;
+      state.status = "ready";
+    } else {
+      if (state.userId !== userId) throw new Error("Workspace identity changed");
+      if (action !== "refresh") {
+        state.pendingAction = action;
+        await save(subject, state);
+      }
+      if (!state.vmDeleted && state.vmid) {
+        const resources = await pve("/cluster/resources?type=vm");
+        const exists = resources.some((entry) => Number(entry.vmid) === Number(state.vmid));
+        if (exists) await checkVm(state);
+        else if (action === "delete") state.vmDeleted = true;
+        else throw new Error("Workspace VM not found");
+      }
+      if (action === "delete") {
+        if (!state.vmDeleted && state.vmid) {
+          const current = await pve(vm(state) + "/status/current");
+          if (current.status === "running")
+            await task(
+              await pve(vm(state) + "/status/shutdown", "POST", { timeout: 120, forceStop: 0 })
+            );
+          await task(await pve(vm(state) + "?purge=1&destroy-unreferenced-disks=1", "DELETE"));
+          state.vmDeleted = true;
+          await save(subject, state);
+        }
+        const policies = await bird("/policies");
+        const policy = policies.find((entry) => entry.name === state.name);
+        if (policy) await bird("/policies/" + segment(policy.id), "DELETE");
+        const peers = await bird("/peers");
+        for (const peer of peers.filter((entry) => entry.hostname === state.name)) {
+          await bird("/peers/" + segment(peer.id), "DELETE");
+        }
+        const groups = await bird("/groups");
+        for (const group of groups.filter((entry) =>
+          [state.name + "-owner", state.name + "-vm"].includes(entry.name)
+        )) {
+          await bird("/groups/" + segment(group.id), "DELETE");
+        }
+        if (state.keyId) {
+          await bird("/setup-keys/" + segment(state.keyId), "DELETE");
+          delete state.keyId;
+          await save(subject, state);
+        }
+        if (state.sextantEnrolled) {
+          await sextant("/devices/" + segment(state.name), "DELETE");
+          state.sextantEnrolled = false;
+          await save(subject, state);
+        }
+        await fs.unlink(filename(subject));
+        return;
+      }
+      if (action === "start" || action === "stop") {
+        if (!state.vmid) throw new Error("Workspace VM not found");
+        const current = await pve(vm(state) + "/status/current");
+        const desired = action === "start" ? "running" : "stopped";
+        if (current.status !== desired) {
+          const endpoint = action === "stop" ? "shutdown" : "start";
+          await task(
+            await pve(
+              vm(state) + "/status/" + endpoint,
+              "POST",
+              action === "stop" ? { timeout: 120, forceStop: 0 } : undefined
+            )
+          );
+        }
+        state.status = desired;
+      }
+      if (action === "refresh" && state.status !== "stopped") {
+        const sources = await ensureNetwork(state, userId);
+        const addresses = sources.map((p) => p.ip).sort();
+        if (JSON.stringify(addresses) !== JSON.stringify(state.peerAddresses)) {
+          await waitGuest(state);
+          await guest(state, { peer: state.peer, peers: addresses });
+          state.peerAddresses = addresses;
+        }
+        await updateAddress(state);
+        delete state.error;
+      }
+    }
+    if (action !== "refresh") delete state.pendingAction;
+    await save(subject, state);
+  }
+  async function updateAddress(state) {
+    const peers = await bird("/peers");
+    const target = peers.find((peer) => peer.hostname === state.name && peer.connected);
+    if (!target?.ip || !/^[0-9.]+$/.test(target.ip)) throw new Error("Workspace peer unavailable");
+    state.url = "http://" + target.ip + ":7443";
+  }
+  function schedule(subject, userId, action, state) {
+    if (active.has(subject)) return false;
+    active.add(subject);
+    queue = queue
+      .then(async () => {
+        try {
+          await run(subject, userId, action, state);
+        } catch (error) {
+          const failed = (await read(subject)) || state;
+          if (failed) {
+            failed.error = error.message;
+            if (action !== "refresh") {
+              failed.status = "error";
+              failed.pendingAction = action;
+            }
+            await save(subject, failed);
+          }
+        } finally {
+          active.delete(subject);
+        }
+      })
+      .catch(() => active.delete(subject));
+    return true;
+  }
+  async function operate(subject, userId, action) {
+    if (!subject || !userId) throw new Error("NetBird identity is required");
+    const state = await read(subject);
+    if (active.has(subject)) return { ...state, busy: true };
+    if (state && state.userId !== userId) throw new Error("Workspace identity changed");
+    if (action === "create" && state && state.pendingAction !== "create") return state;
+    if (action !== "create" && !state) throw new Error("Workspace not found");
+    if (action !== "create" && action !== "delete" && state?.pendingAction === "create") {
+      throw new Error("Workspace provisioning is incomplete");
+    }
+    if (!["create", "start", "stop", "delete", "refresh"].includes(action))
+      throw new Error("Invalid action");
+    if (state) delete state.error;
+    schedule(subject, userId, action, state);
+    return { ...state, status: action === "create" ? "provisioning" : action, busy: true };
+  }
+  async function reconcile() {
+    let files;
+    try {
+      files = await fs.readdir(directory);
+    } catch (error) {
+      if (error.code === "ENOENT") return;
+      throw error;
+    }
+    for (const file of files.filter((name) => name.endsWith(".json"))) {
+      const state = JSON.parse(await fs.readFile(path.join(directory, file), "utf8"));
+      if (!state.subject || !state.userId || active.has(state.subject)) continue;
+      if (state.pendingAction && state.status !== "error") {
+        schedule(state.subject, state.userId, state.pendingAction, state);
+      } else if (state.status === "ready" || state.status === "running") {
+        schedule(state.subject, state.userId, "refresh", state);
+      }
+    }
+  }
+  async function resolveUser(email) {
+    return matchVerifiedUser(await bird("/users?service_user=false"), email);
+  }
+  return {
+    read,
+    operate,
+    reconcile,
+    resolveUser,
+    busy: (subject) => active.has(subject),
+    idle: () => queue,
+  };
+}

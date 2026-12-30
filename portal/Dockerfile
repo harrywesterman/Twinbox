@@ -16,6 +16,7 @@ COPY server.mjs ./
 COPY authentik-admin.mjs ./
 COPY mail-profile.mjs ./
 COPY mailu-client.mjs ./
+COPY workplace-vms.mjs ./
 COPY src/it-department-model.js ./src/it-department-model.js
 COPY --from=build /app/dist ./dist
 EXPOSE 8080

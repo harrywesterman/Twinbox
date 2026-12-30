@@ -28,6 +28,7 @@ import {
   buildAppleMailProfileFilename,
 } from "./mail-profile.mjs";
 import { buildItDepartmentScene } from "./src/it-department-model.js";
+import { createWorkspaceManager } from "./workplace-vms.mjs";
 
 const app = express();
 const port = Number(process.env.PORT || 8080);
@@ -60,6 +61,36 @@ const APP_JOB_TYPES = new Set(["run_step", "uninstall_step"]);
 const protectedMailuTokenComments = new Set(["Nextcloud Mail"]);
 
 fs.mkdirSync(dataDir, { recursive: true });
+
+let workplaceManager = null;
+if (process.env.TWINBOX_WORKPLACE_CONFIG || process.env.TWINBOX_WORKPLACE_CONFIG_JSON) {
+  const config = JSON.parse(
+    process.env.TWINBOX_WORKPLACE_CONFIG_JSON ||
+      fs.readFileSync(process.env.TWINBOX_WORKPLACE_CONFIG, "utf8")
+  );
+  for (const url of [
+    config.proxmox.url,
+    config.netbird.url,
+    config.netbird.managementUrl,
+    config.sextant.url,
+    config.sextant.fleetRepoUrl,
+  ]) {
+    if (new URL(url).protocol !== "https:") throw new Error("Workplace APIs require HTTPS");
+  }
+  if (config.sextant.fleetRepoUrl !== config.sextant.url.replace(/\/$/, "") + "/fleet.git") {
+    throw new Error("Workplace fleet repository must be served by the Sextant console");
+  }
+  workplaceManager = createWorkspaceManager({
+    config,
+    directory: path.join(dataDir, "workplaces"),
+  });
+  const reconcile = () =>
+    workplaceManager.reconcile().catch(() => {
+      console.error("Workplace reconciliation failed");
+    });
+  setInterval(reconcile, 60000).unref();
+  reconcile();
+}
 
 app.disable("x-powered-by");
 app.set("trust proxy", 1);
@@ -1014,7 +1045,15 @@ app.get("/auth/callback", async (req, res) => {
       ...idTokenClaims,
       ...userInfo,
     };
-    const session = buildSessionFromClaims(mergedClaims);
+    if (userInfo?.sub && userInfo.sub !== idTokenClaims.sub) {
+      throw new Error("OIDC subject mismatch");
+    }
+    const session = buildSessionFromClaims({ ...mergedClaims, sub: idTokenClaims.sub });
+    session.netbirdUserId = String(idTokenClaims.netbird_user_id || "").trim();
+    session.verifiedNetbirdEmail =
+      idTokenClaims.email_verified === true && typeof idTokenClaims.email === "string"
+        ? idTokenClaims.email.trim()
+        : "";
     if (!session.sub) {
       throw new Error("missing subject claim");
     }
@@ -1057,6 +1096,67 @@ app.get("/auth/logout", (req, res) => {
   res.redirect("/");
 });
 
+async function workplaceIdentity(session, res) {
+  if (session.netbirdUserId) return session.netbirdUserId;
+  if (session.verifiedNetbirdEmail) {
+    try {
+      const id = await workplaceManager.resolveUser(session.verifiedNetbirdEmail);
+      if (id) return id;
+    } catch {
+      res.status(503).json({ error: "NetBird-identiteit kon niet worden gecontroleerd" });
+      return "";
+    }
+  }
+  res.status(403).json({ error: "NetBird identity ontbreekt" });
+  return "";
+}
+
+app.get("/api/workplace", async (req, res) => {
+  const session = requireSession(req, res);
+  if (!session) return;
+  if (!workplaceManager) return res.json({ enabled: false });
+  const userId = await workplaceIdentity(session, res);
+  if (!userId) return;
+  const state = await workplaceManager.read(session.sub);
+  if (state && state.userId !== userId) {
+    return res.status(403).json({ error: "Werkplekidentiteit gewijzigd" });
+  }
+  res.json({
+    enabled: true,
+    busy: workplaceManager.busy(session.sub),
+    workspace: state && {
+      status: state.status,
+      url: state.url,
+      error: state.error,
+      pendingAction: state.pendingAction,
+    },
+  });
+});
+
+app.post("/api/workplace/:action", async (req, res) => {
+  const session = requireSession(req, res);
+  if (!session) return;
+  if (!publicBaseUrl || req.get("Origin") !== new URL(publicBaseUrl).origin) {
+    return res.status(403).json({ error: "Ongeldige origin" });
+  }
+  if (!workplaceManager)
+    return res.status(503).json({ error: "Werkplekken zijn niet geconfigureerd" });
+  if (!["create", "start", "stop", "delete"].includes(req.params.action)) {
+    return res.status(400).json({ error: "Onbekende actie" });
+  }
+  if (req.params.action === "delete" && req.body?.confirm !== true) {
+    return res.status(400).json({ error: "Bevestiging vereist" });
+  }
+  try {
+    const userId = await workplaceIdentity(session, res);
+    if (!userId) return;
+    await workplaceManager.operate(session.sub, userId, req.params.action);
+    res.status(202).json({ accepted: true });
+  } catch (error) {
+    res.status(400).json({ error: error.message });
+  }
+});
+
 app.get("/api/health", (_, res) => {
   res.json({ ok: true, time: new Date().toISOString() });
 });
@@ -1068,7 +1168,13 @@ app.get("/api/session", (req, res) => {
   }
   return res.json({
     ok: true,
-    session: { ...session, ...buildPortalCapabilities(session.groups) },
+    session: {
+      ...session,
+      ...buildPortalCapabilities(session.groups),
+      workplaceEnabled: Boolean(
+        workplaceManager && (session.netbirdUserId || session.verifiedNetbirdEmail)
+      ),
+    },
   });
 });
 

@@ -46,6 +46,9 @@ spec:
               value: http://mailu-front.mailu.svc.cluster.local/api
           envFrom:
             - secretRef:
+                name: twinbox-workplace-runtime
+                optional: true
+            - secretRef:
                 name: portal-bootstrap
             - secretRef:
                 name: twinbox-agents-portal-runtime

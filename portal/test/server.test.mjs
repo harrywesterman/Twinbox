@@ -7,6 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
+import { workplaceApiFixture } from "./fixtures/workplace-api.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const workspaceRoot = fs.mkdtempSync(path.join(os.tmpdir(), "twinbox-portal-test-"));
@@ -229,6 +230,7 @@ const authentikServer = http.createServer(async (req, res) => {
       sub: "portal-admin-1",
       name: "Portal Admin",
       email: "admin@example.com",
+      email_verified: true,
       preferred_username: "portal-admin",
       groups: ["admins"],
       nonce: record.nonce,
@@ -1789,6 +1791,116 @@ test("auth callback succeeds even when the browser does not return the oauth coo
   assert.equal(callbackResponse.status, 302);
   const redirectUrl = new URL(callbackResponse.headers.get("location"), portalOrigin);
   assert.equal(redirectUrl.pathname, "/admin");
+});
+
+test("authenticated workplace lifecycle isolates users and cleans up resources", async () => {
+  const previousConfig = process.env.TWINBOX_WORKPLACE_CONFIG_JSON;
+  const previousData = process.env.PORTAL_DATA_DIR;
+  const previousBase = process.env.PORTAL_BASE_URL;
+  const originalFetch = globalThis.fetch;
+  const fixture = workplaceApiFixture(new URL(portalOrigin).hostname);
+  process.env.PORTAL_DATA_DIR = path.join(workspaceRoot, "workplace-data");
+  process.env.PORTAL_BASE_URL = "https://portal.example.test";
+  process.env.TWINBOX_WORKPLACE_CONFIG_JSON = JSON.stringify({
+    proxmox: { url: "https://pve.example", token: "test", node: "node", template: 100 },
+    netbird: {
+      url: "https://bird.example",
+      managementUrl: "https://bird.example",
+      token: "test",
+    },
+    sextant: {
+      url: "https://sextant.example",
+      fleetRepoUrl: "https://sextant.example/fleet.git",
+      token: "test",
+      hardware: "vm",
+    },
+  });
+  globalThis.fetch = async (input, options) => {
+    if (/^https:\/\/(bird|pve|sextant)\.example\//.test(String(input))) {
+      return fixture.fetchApi(input, options);
+    }
+    return originalFetch(input, options);
+  };
+  let server;
+  try {
+    const moduleUrl = `${pathToFileURL(path.join(repoRoot, "portal", "server.mjs")).href}?workplace-test=${Date.now()}`;
+    const { app } = await import(moduleUrl);
+    server = http.createServer(app);
+    const origin = await startServer(server);
+    const login = await fetch(origin + "/auth/login", { redirect: "manual" });
+    const authorize = await fetch(login.headers.get("location"), { redirect: "manual" });
+    const callbackUrl = new URL(authorize.headers.get("location"));
+    callbackUrl.protocol = new URL(origin).protocol;
+    callbackUrl.host = new URL(origin).host;
+    const callback = await fetch(callbackUrl, { redirect: "manual" });
+    assert.equal(callback.status, 302);
+    const cookie = callback.headers
+      .getSetCookie()
+      .find((value) => value.startsWith("twinbox_portal_session="))
+      .split(";")[0];
+    const session = await fetch(origin + "/api/session", { headers: { Cookie: cookie } });
+    assert.equal((await session.json()).session.workplaceEnabled, true);
+    const workplace = await fetch(origin + "/api/workplace", { headers: { Cookie: cookie } });
+    assert.equal(workplace.status, 200);
+    assert.equal((await workplace.json()).enabled, true);
+    const denied = await fetch(origin + "/api/workplace/create", {
+      method: "POST",
+      headers: { Cookie: cookie, Origin: "https://other.example" },
+    });
+    assert.equal(denied.status, 403);
+    async function action(name, sessionCookie = cookie, confirm = false) {
+      return fetch(origin + "/api/workplace/" + name, {
+        method: "POST",
+        headers: {
+          Cookie: sessionCookie,
+          Origin: "https://portal.example.test",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ confirm }),
+      });
+    }
+    async function waitForStatus(expected) {
+      for (let attempt = 0; attempt < 100; attempt++) {
+        const response = await fetch(origin + "/api/workplace", { headers: { Cookie: cookie } });
+        const result = await response.json();
+        assert.equal(response.status, 200);
+        if (!result.busy && (result.workspace?.status || null) === expected) return result;
+        if (result.workspace?.status === "error") throw new Error(result.workspace.error);
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      throw new Error("Workplace action did not finish");
+    }
+    assert.equal((await action("create")).status, 202);
+    const ready = await waitForStatus("ready");
+    assert.ok(ready.workspace.url);
+    assert.equal(fixture.devices.length, 1);
+    assert.ok(fixture.guestRequests[0].setupKey);
+    assert.ok(fixture.guestRequests[0].sextant.credential);
+    const otherCookie = createSignedSessionCookie({ sub: "other", netbirdUserId: "netbird-other" });
+    const other = await fetch(origin + "/api/workplace", { headers: { Cookie: otherCookie } });
+    assert.equal((await other.json()).workspace, null);
+    assert.equal((await action("delete", otherCookie, true)).status, 400);
+    assert.equal((await action("delete")).status, 400);
+    assert.equal((await action("stop")).status, 202);
+    await waitForStatus("stopped");
+    assert.equal((await action("start")).status, 202);
+    await waitForStatus("running");
+    assert.equal((await action("delete", cookie, true)).status, 202);
+    await waitForStatus(null);
+    assert.equal(fixture.vm, null);
+    assert.equal(fixture.devices.length, 0);
+    assert.equal(fixture.groups.length, 0);
+    assert.equal(fixture.policies.length, 0);
+  } finally {
+    if (server) await new Promise((resolve) => server.close(resolve));
+    globalThis.fetch = originalFetch;
+    if (previousConfig === undefined) delete process.env.TWINBOX_WORKPLACE_CONFIG_JSON;
+    else process.env.TWINBOX_WORKPLACE_CONFIG_JSON = previousConfig;
+    if (previousData === undefined) delete process.env.PORTAL_DATA_DIR;
+    else process.env.PORTAL_DATA_DIR = previousData;
+    if (previousBase === undefined) delete process.env.PORTAL_BASE_URL;
+    else process.env.PORTAL_BASE_URL = previousBase;
+  }
 });
 
 test("portal image copies server helper modules into the runtime image", async () => {

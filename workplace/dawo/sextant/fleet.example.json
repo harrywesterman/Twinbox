@@ -1,0 +1,9 @@
+{
+  "version": 3,
+  "console": {
+    "url": "https://sextant.example.org"
+  },
+  "org": {},
+  "groups": {},
+  "devices": {}
+}

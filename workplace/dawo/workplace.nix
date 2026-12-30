@@ -53,7 +53,7 @@ in
       media.enable = lib.mkForce false;
     };
     # Deploy reviewed configurations with their lock file as a unit.
-    dawo.autoUpdate.enable = lib.mkForce false;
+    dawo.autoUpdate.enable = lib.mkOverride 90 false;
     programs.firefox.enable = true;
 
     environment.systemPackages = [

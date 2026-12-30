@@ -1,5 +1,8 @@
 # Twinbox DAWO workplace pilot
 
+For personal Proxmox VMs, follow the [VM pilot guide](VM-PILOT.md).
+The personal VM uses Portal and NetBird identity without an LDAP login.
+
 The GNOME profile uses the locked DAWO Core configuration. It includes Nextcloud Desktop for file sync and the official Nextcloud Office Desktop editor for Linux. Authentik can provide Linux sign-in over LDAPS. Sextant can adopt laptops for fleet updates through a separate fleet repository.
 
 ## Start the VM

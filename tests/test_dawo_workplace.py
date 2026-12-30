@@ -13,6 +13,40 @@ def load_yaml(path):
     return yaml.safe_load(path.read_text(encoding="utf-8"))
 
 
+def test_personal_vm_uses_local_autologin_and_private_tailremote():
+    personal = (WORKPLACE / "personal.nix").read_text(encoding="utf-8")
+    package = (WORKPLACE / "tailremote.nix").read_text(encoding="utf-8")
+    flake = (WORKPLACE / "flake.nix").read_text(encoding="utf-8")
+
+    assert 'user = lib.mkForce "workplace"' in personal
+    assert 'hashedPassword = "!"' in personal
+    assert "dawo.bootstrapUser.enable = lib.mkForce false" in personal
+    assert "!config.dawo.identity.enable" in personal
+    assert 'StandardOutput = "null"' in personal
+    assert "htonl(INADDR_LOOPBACK)" in package
+    assert "app-org.twinbox.TailRemote" in personal
+    assert "kde-authorized remote-desktop org.twinbox.TailRemote yes" in personal
+    assert "plasma.enable = lib.mkOverride 40 true" in personal
+    assert "nixosConfigurations.personal" in flake
+
+
+def test_personal_vm_runtime_secret_is_opt_in():
+    secret = load_yaml(WORKPLACE / "portal-runtime-externalsecret.yaml")
+    deployment = load_yaml(REPO / "gitops/platform-apps/twinbox-portal/deployment.yaml")
+    container = deployment["spec"]["template"]["spec"]["containers"][0]
+    target = secret["spec"]["target"]["name"]
+    assert {"secretRef": {"name": target, "optional": True}} in container["envFrom"]
+    assert secret["spec"]["data"][0]["secretKey"] == "TWINBOX_WORKPLACE_CONFIG_JSON"
+    assert secret["spec"]["secretStoreRef"]["name"] == "openbao"
+
+
+def test_portal_menu_supports_verified_email_and_respects_configuration():
+    server = (REPO / "portal/server.mjs").read_text(encoding="utf-8")
+    app = (REPO / "portal/src/App.jsx").read_text(encoding="utf-8")
+    assert "workplaceManager && (session.netbirdUserId || session.verifiedNetbirdEmail)" in server
+    assert "hasWorkplace={Boolean(session?.workplaceEnabled)}" in app
+
+
 def test_dawo_ldap_outpost_is_opt_in_and_tls_only():
     kustomization = load_yaml(OUTPOST / "kustomization.yaml")
     assert kustomization["namespace"] == "authentik"
