@@ -15,6 +15,35 @@ let
     export TWINBOX_PEER_CONFIG=/etc/twinbox/peer.json
     exec ${pkgs.python3}/bin/python3 ${./peer_gateway.py}
   '';
+  wallpaper = pkgs.writeShellScript "twinbox-wallpaper" ''
+    for attempt in $(${pkgs.coreutils}/bin/seq 1 30); do
+      if ${pkgs.systemd}/bin/busctl --user call org.kde.plasmashell /PlasmaShell \
+        org.kde.PlasmaShell evaluateScript s \
+        'var ds = desktops(); for (var i = 0; i < ds.length; i++) { var d = ds[i]; d.wallpaperPlugin = "org.kde.image"; d.currentConfigGroup = ["Wallpaper", "org.kde.image", "General"]; d.writeConfig("Image", "file://${./twinbox-wallpaper.svg}"); }'; then
+        exit 0
+      fi
+      ${pkgs.coreutils}/bin/sleep 2
+    done
+    exit 1
+  '';
+  restoreDisplay = pkgs.writeShellScript "twinbox-restore-display" ''
+    # Recover a detached Wayland seat after a failed SDDM VT transition.
+    ctl=${pkgs.systemd}/bin/loginctl
+    [ -z "$("$ctl" show-seat seat0 -p ActiveSession --value)" ] || exit 0
+    for session in $("$ctl" show-user workplace -p Sessions --value); do
+      [ "$("$ctl" show-session "$session" -p Type --value)" = wayland ] || continue
+      [ "$("$ctl" show-session "$session" -p Seat --value)" = seat0 ] || continue
+      [ "$("$ctl" show-session "$session" -p LockedHint --value)" = no ] || continue
+      vt=$("$ctl" show-session "$session" -p VTNr --value)
+      case "$vt" in ""|0|*[!0-9]*) continue ;; esac
+      other=2
+      [ "$vt" != 2 ] || other=1
+      ${pkgs.kbd}/bin/chvt "$other" || exit 1
+      ${pkgs.coreutils}/bin/sleep 2
+      ${pkgs.kbd}/bin/chvt "$vt"
+      exit
+    done
+  '';
 in
 {
   options.twinbox.personalVm = {
@@ -72,6 +101,22 @@ in
         enable = lib.mkForce true;
         user = lib.mkForce "workplace";
       };
+      # A browser-controlled VM must keep its virtual display awake.
+      systemd.user.services.plasma-powerdevil.enable = lib.mkForce false;
+      systemd.services.twinbox-restore-display = {
+        description = "Recover the personal VM's detached Wayland seat";
+        serviceConfig = {
+          Type = "oneshot";
+          ExecStart = "${restoreDisplay}";
+        };
+      };
+      systemd.timers.twinbox-restore-display = {
+        wantedBy = [ "timers.target" ];
+        timerConfig = {
+          OnBootSec = "45s";
+          OnUnitActiveSec = "60s";
+        };
+      };
       environment.etc."xdg/kscreenlockerrc".text = lib.mkForce ''
         [Daemon][$i]
         Autolock=false
@@ -85,7 +130,7 @@ in
         unitConfig.ConditionUser = "workplace";
         serviceConfig = {
           Type = "oneshot";
-          ExecStart = "${pkgs.kdePackages.plasma-workspace}/bin/plasma-apply-wallpaperimage ${./twinbox-wallpaper.svg}";
+          ExecStart = "${wallpaper}";
         };
       };
       systemd.user.services."app-org.twinbox.TailRemote" = {

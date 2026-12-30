@@ -86,7 +86,9 @@ def test_personal_vm_uses_local_autologin_and_private_tailremote():
     assert "plasma.enable = lib.mkOverride 40 true" in personal
     assert "[Daemon][$i]" in personal
     assert "Autolock=false" in personal
-    assert "plasma-apply-wallpaperimage" in personal
+    assert "systemd.user.services.plasma-powerdevil.enable = lib.mkForce false" in personal
+    assert "org.kde.PlasmaShell evaluateScript" in personal
+    assert "twinbox-restore-display" in personal
     assert "Twinbox" in (WORKPLACE / "twinbox-wallpaper.svg").read_text()
     assert "nixosConfigurations.personal" in flake
 
