@@ -19,6 +19,7 @@
       nixosConfigurations = sextant.lib.generator.mkFleet {
         inherit nixpkgs;
         system = "x86_64-linux";
+        catalogKeys = map (entry: entry.name) (builtins.fromJSON (builtins.readFile ./catalog.json));
         fleet = builtins.fromJSON (builtins.readFile ./fleet.json);
         coreModules = [ ];
         hardwareProfiles.vm = {

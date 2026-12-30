@@ -6,7 +6,7 @@ COPY config ./config
 COPY docker-compose.yml ./docker-compose.yml
 
 RUN apk update \
-  && apk add --no-cache aws-cli bash ca-certificates coreutils curl docker-cli docker-cli-compose iptables jq iproute2 netcat-openbsd openssh-client openssl python3 tar xorriso xz sudo \
+  && apk add --no-cache aws-cli bash ca-certificates coreutils curl docker-cli docker-cli-compose git iptables jq iproute2 netcat-openbsd openssh-client openssl python3 tar xorriso xz sudo \
   && . /opt/twinbox/config/pinned-defaults.sh \
   && curl -fsSL "https://github.com/siderolabs/talos/releases/download/${PINNED_TALOS_VERSION}/talosctl-linux-amd64" -o /tmp/talosctl \
   && curl -fsSL "https://github.com/opentofu/opentofu/releases/download/${PINNED_OPENTOFU_VERSION}/tofu_${PINNED_OPENTOFU_VERSION#v}_linux_amd64.tar.gz" -o /tmp/tofu.tar.gz \
@@ -41,6 +41,7 @@ COPY categories ./categories
 COPY infra ./infra
 COPY gitops ./gitops
 COPY scripts/manager ./scripts/manager
+COPY workplace/dawo/import-template.sh ./workplace/dawo/import-template.sh
 COPY scripts/get-talos-image-factory.sh ./scripts/get-talos-image-factory.sh
 COPY manager-web/src/assets/step-icons ./manager-web/src/assets/step-icons
 

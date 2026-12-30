@@ -4,7 +4,7 @@ metadata:
   name: sextant
 spec:
   entryPoints:
-    - websecure
+    - webnetbird
   routes:
     - kind: Rule
       match: Host(`sextant.__ZONE_NAME__`)
@@ -12,7 +12,6 @@ spec:
         - kind: Service
           name: sextant
           port: 80
-  tls: {}
 ---
 apiVersion: traefik.io/v1alpha1
 kind: IngressRoute

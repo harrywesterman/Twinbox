@@ -7,6 +7,11 @@ on:
     tags:
       - "v*"
   workflow_dispatch:
+    inputs:
+      publish_dawo_vm:
+        description: Build and publish the pinned DAWO Proxmox image
+        type: boolean
+        default: false
 
 concurrency:
   group: docker-publish-${{ github.ref }}
@@ -17,7 +22,55 @@ permissions:
   packages: write
 
 jobs:
+  publish-dawo-vm:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_dawo_vm && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: cachix/install-nix-action@75c75c31ebece974e48ebc36b4ad125bd97bd97b # v31.11.3
+      - name: Prepare verified sources
+        run: python3 scripts/ci/prepare-dawo-inputs.py workplace/dawo/flake.lock "$RUNNER_TEMP/dawo-inputs"
+      - name: Build Proxmox image
+        working-directory: workplace/dawo
+        run: nix build path:.#proxmox --no-update-lock-file --print-build-logs
+      - name: Compress and split image
+        run: |
+          set -euo pipefail
+          mapfile -t images < <(find -L workplace/dawo/result -type f \( -name '*.raw' -o -name '*.img' \))
+          test "${#images[@]}" -eq 1
+          mkdir "$RUNNER_TEMP/publish"
+          xz -T0 -1 -c "${images[0]}" > "$RUNNER_TEMP/dawo.raw.xz"
+          cd "$RUNNER_TEMP/publish"
+          sha256sum ../dawo.raw.xz | cut -d ' ' -f 1 > dawo.raw.xz.sha256
+          split -b 1900M -d -a 3 ../dawo.raw.xz dawo.raw.xz.part-
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          parts = sorted(path.name for path in Path(".").glob("dawo.raw.xz.part-*"))
+          checksum = Path("dawo.raw.xz.sha256").read_text().strip()
+          Path("dawo-image-manifest.json").write_text(json.dumps({
+              "revision": os.environ["GITHUB_SHA"], "sha256": checksum, "parts": parts
+          }))
+          PY
+      - name: Build locked VM fleet seed
+        run: |
+          python3 scripts/ci/build-dawo-fleet-base.py --revision "$GITHUB_SHA" --output "$RUNNER_TEMP/publish/dawo-fleet-base.tar.gz"
+          cd "$RUNNER_TEMP/publish"
+          sha256sum dawo-fleet-base.tar.gz | cut -d ' ' -f 1 > dawo-fleet-base.sha256
+      - name: Publish versioned release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release create "dawo-vm-${GITHUB_SHA}" "$RUNNER_TEMP"/publish/* \
+            --target "$GITHUB_SHA" --title "DAWO VM ${GITHUB_SHA}" \
+            --notes "Proxmox image parts in lexical order. Verify the SHA-256 of the concatenated XZ file."
+
   changes:
+    if: github.event_name != 'workflow_dispatch' || !inputs.publish_dawo_vm
     runs-on: ubuntu-latest
     outputs:
       matrix: ${{ steps.select.outputs.matrix }}

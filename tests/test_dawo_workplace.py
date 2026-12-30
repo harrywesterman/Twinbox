@@ -157,7 +157,7 @@ def test_site_gitops_wires_workplace_secrets_and_ca():
             (REPO / "gitops/platform-apps/dawo-sextant-route/ingressroute.yaml").read_text()
         )
     )
-    assert [route["spec"]["entryPoints"] for route in routes] == [["websecure"], ["webnetbird"]]
+    assert [route["spec"]["entryPoints"] for route in routes] == [["webnetbird"], ["webnetbird"]]
 
 
 def test_portal_menu_supports_verified_email_and_respects_configuration():

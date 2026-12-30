@@ -268,6 +268,23 @@ export function createWorkspaceManager({
       if (members) await bird("/groups/" + segment(group.id), "PUT", { name, peers: members });
       state[field] = group.id;
     }
+    if (config.netbird.workspaceGroupId) {
+      const shared = groups.find((entry) => entry.id === config.netbird.workspaceGroupId);
+      if (!shared) throw new Error("Workspace NetBird group unavailable");
+      const target = groups.find((entry) => entry.id === state.targetGroup);
+      const members = (shared.peers || []).map((peer) =>
+        typeof peer === "string" ? peer : peer.id
+      );
+      const missing = workspacePeers(peers, target, state.name)
+        .map((peer) => peer.id)
+        .filter((id) => !members.includes(id));
+      if (missing.length) {
+        await bird("/groups/" + segment(shared.id), "PUT", {
+          name: shared.name,
+          peers: [...members, ...missing],
+        });
+      }
+    }
     const policies = await bird("/policies");
     const existing = policies.find((entry) => entry.name === state.name);
     if (!existing)
@@ -367,7 +384,10 @@ export function createWorkspaceManager({
         type: "one-off",
         expires_in: 86400,
         usage_limit: 1,
-        auto_groups: [state.targetGroup],
+        auto_groups: [
+          state.targetGroup,
+          ...(config.netbird.workspaceGroupId ? [config.netbird.workspaceGroupId] : []),
+        ],
         ephemeral: false,
       });
       state.keyId = key.id;

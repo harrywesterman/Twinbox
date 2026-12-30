@@ -18,7 +18,7 @@ gitRemote:
   netrcSecret: sextant-fleet-git
 oidc:
   groupsClaim: groups
-  scopes: openid profile email
+  scopes: openid,profile,email,groups
 ownerGroups: dawo-fleet-admins
 viewerGroups: dawo-fleet-viewers
 

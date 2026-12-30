@@ -19,6 +19,7 @@ usage() {
 SERVICE_NAME=""
 SERVICE_DOMAIN=""
 SERVICE_PATH="/"
+PRIVATE_GROUP_IDS=()
 SERVICE_MODE="http"
 LISTEN_PORT=""
 NORMALIZE_COLLECTION_FIELD=""
@@ -36,6 +37,7 @@ while [[ $# -gt 0 ]]; do
     --service-name)  SERVICE_NAME="$2"; shift 2 ;;
     --service-domain) SERVICE_DOMAIN="$2"; shift 2 ;;
     --service-path)  SERVICE_PATH="$2"; shift 2 ;;
+    --private-group-id) PRIVATE_GROUP_IDS+=("$2"); shift 2 ;;
     --service-mode)  SERVICE_MODE="$2"; shift 2 ;;
     --listen-port)   LISTEN_PORT="$2"; shift 2 ;;
     --normalize-collection) NORMALIZE_COLLECTION_FIELD="$2"; shift 2 ;;
@@ -52,6 +54,10 @@ while [[ $# -gt 0 ]]; do
 done
 
 log_skip() {
+  if (( ${#PRIVATE_GROUP_IDS[@]} > 0 )); then
+    echo "[$(date '+%Y-%m-%d %H:%M:%S')] ERROR: $*" >&2
+    exit 1
+  fi
   echo "[$(date '+%Y-%m-%d %H:%M:%S')] $*" >&2
 }
 
@@ -88,6 +94,9 @@ if [[ -n "$NORMALIZE_COLLECTION_FIELD" ]]; then
 fi
 
 [[ -n "$SERVICE_NAME" ]] || usage
+for private_group_id in "${PRIVATE_GROUP_IDS[@]}"; do
+  [[ "$private_group_id" =~ ^[a-zA-Z0-9_-]+$ ]] || fail_netbird "Invalid private group ID"
+done
 [[ -n "$SERVICE_DOMAIN" ]] || usage
 case "$CROWDSEC_MODE" in
   off|observe|enforce) ;;
@@ -404,6 +413,7 @@ build_service_payload() {
   fi
 
   jq -cn \
+    --argjson private_groups "$(printf '%s\n' "${PRIVATE_GROUP_IDS[@]}" | jq -Rsc 'split("\n") | map(select(length > 0))')" \
     --arg name "$SERVICE_NAME" \
     --arg domain "$SERVICE_DOMAIN" \
     --arg target_id "$TARGET_ID" \
@@ -444,7 +454,10 @@ build_service_payload() {
         bearer_auth: { enabled: false }
       },
       access_restrictions: ($access_restrictions + {crowdsec_mode: $crowdsec_mode})
-    } * $mode_listen'
+    } * $mode_listen
+      | if ($private_groups | length) > 0 then
+          . + {private: true, access_groups: $private_groups}
+        else . end'
 }
 
 # 4. Create or update the service

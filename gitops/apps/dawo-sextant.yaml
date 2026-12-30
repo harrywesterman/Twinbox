@@ -27,8 +27,8 @@ spec:
           oidc:
             issuer: https://authentik.__ZONE_NAME__/application/o/dawo-sextant/
             clientId: __SEXTANT_OIDC_CLIENT_ID__
-          ownerGroups: admins
-          viewerGroups: ""
+            ownerGroups: dawo-fleet-admins
+            viewerGroups: dawo-fleet-viewers
     - repoURL: https://github.com/harrywesterman/Twinbox.git
       targetRevision: main
       ref: twinbox

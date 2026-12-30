@@ -1,0 +1,25 @@
+id: install-dawo-workplace
+title: Install DAWO VM workspaces
+type: action
+journey_stage: setup
+summary: Enable personal DAWO virtual desktops in Twinbox Portal.
+explanation: Installs the VM workspace integration and Sextant through GitOps. Requires a prepared Proxmox template and the cluster's DAWO bootstrap secret in OpenBao. Employees create and manage their own workspaces in Portal over NetBird.
+side_help: "Prepare the DAWO VM bootstrap first. Physical laptop installation is outside this step."
+dashy:
+  items:
+    - section: Platform
+      title: DAWO Sextant
+      description: Private DAWO VM fleet management
+      icon: fas fa-compass
+      url_template: https://sextant.__ZONE_NAME__
+inputs: []
+secrets:
+  files:
+    KUBECONFIG_FILE:
+      scope: cluster
+      item: kubeconfig
+      attachment: kubeconfig
+      format: file
+runner:
+  kind: script
+  script: categories/apps/steps/install-dawo-workplace/run.sh

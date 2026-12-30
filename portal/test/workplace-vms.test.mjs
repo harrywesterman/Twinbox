@@ -127,12 +127,13 @@ test("verified email mapping requires one active regular NetBird user", () => {
 test("create, start, stop and delete only the owner's workspace", async () => {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), "workplace-test-"));
   const peers = [{ id: "alice-peer", user_id: "alice-id", connected: true, ip: "192.0.2.1" }];
-  const groups = [];
+  const groups = [{ id: "workspace-group", name: "workspaces", peers: [] }];
   const policies = [];
   const services = [];
   const devices = [];
   const guestRequests = [];
   const guestCommands = [];
+  const setupKeys = [];
   let vm = null;
   let taskPolls = 0;
   let switchRestarted = false;
@@ -209,13 +210,18 @@ test("create, start, stop and delete only the owner's workspace", async () => {
     else if (route.endsWith("/groups") && method === "POST") {
       data = { id: String(groups.length), ...body };
       groups.push(data);
-    } else if (route.includes("/groups/") && method === "PUT") data = {};
-    else if (route.endsWith("/policies") && method === "GET") data = policies;
+    } else if (route.includes("/groups/") && method === "PUT") {
+      const group = groups.find((entry) => route.endsWith("/" + entry.id));
+      if (group) group.peers = body.peers;
+      data = {};
+    } else if (route.endsWith("/policies") && method === "GET") data = policies;
     else if (route.endsWith("/policies") && method === "POST") {
       data = { id: "policy", ...body };
       policies.push(data);
-    } else if (route.endsWith("/setup-keys")) data = { id: "key", key: "temporary" };
-    else if (method === "DELETE") {
+    } else if (route.endsWith("/setup-keys")) {
+      setupKeys.push(body);
+      data = { id: "key", key: "temporary" };
+    } else if (method === "DELETE") {
       if (route.endsWith("/123")) vm = null;
       data = {};
     } else throw new Error("Unexpected route " + route);
@@ -242,6 +248,7 @@ test("create, start, stop and delete only the owner's workspace", async () => {
         url: "https://bird.example",
         managementUrl: "https://bird.example",
         token: "test",
+        workspaceGroupId: "workspace-group",
       },
       sextant: {
         url: "https://sextant.example",
@@ -259,6 +266,8 @@ test("create, start, stop and delete only the owner's workspace", async () => {
     await manager.idle();
     assert.equal((await manager.read("alice")).status, "ready");
     const workspace = await manager.read("alice");
+    assert.deepEqual(setupKeys[0].auto_groups, [workspace.targetGroup, "workspace-group"]);
+    assert.deepEqual(groups[0].peers, ["vm-peer"]);
     assert.equal(workspace.url, "https://" + workspace.name + ".example.org/");
     assert.equal(services[0].private, true);
     assert.deepEqual(services[0].access_groups, [workspace.sourceGroup]);

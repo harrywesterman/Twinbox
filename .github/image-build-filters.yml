@@ -18,6 +18,7 @@ manager_worker:
   - 'gitops/**'
   - 'scripts/manager/**'
   - 'scripts/get-talos-image-factory.sh'
+  - 'workplace/dawo/import-template.sh'
   - 'manager-web/src/assets/step-icons/**'
 manager_web:
   - 'lib/**'
