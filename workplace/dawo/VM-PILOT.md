@@ -99,6 +99,16 @@ Gebruik dezelfde Twinbox-revisie
 voor de template en de fleet. De console moet een credential kunnen uitgeven
 en de remote validatiegate moet ingeschakeld zijn.
 
+Als Codeberg vanaf de werkplek onbetrouwbaar bereikbaar is, spiegel de
+vastgezette DAWO-Core-, Sextant-, kconfig-declarative- en nix-maid-bronnen
+naar een voor de VM bereikbare Git-server. Controleer de uitgecheckte
+bronnen met `nix hash path` tegen de oorspronkelijke `narHash`. Wijzig in
+de fleet-lock uitsluitend de `locked.url` en `locked.rev` naar de
+overeenkomstige spiegelcommit. Verwijder daarbij `lastModified` en
+`revCount` van de gewijzigde locks. Behoud `narHash` en `original`.
+Verifieer de aangepaste lock met `nix flake archive --no-update-lock-file`
+en voer de fleet-validatie uit voordat je werkplekken aanmaakt.
+
 De VM bewaart de leescredential voor de fleet in
 `/var/lib/twinbox/fleet` met toegang voor root. Een systemd-timer controleert
 elke 30 minuten de gevalideerde branch en schakelt alleen na een geslaagde

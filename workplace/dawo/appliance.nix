@@ -69,6 +69,7 @@ in
       path = [
         pkgs.netbird
         pkgs.systemd
+        pkgs.git
       ];
       serviceConfig = {
         Type = "oneshot";

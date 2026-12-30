@@ -109,12 +109,15 @@ def test_initial_enrollment_also_configures_owner_and_fleet(tmp_path, monkeypatc
         calls.append(command)
         if command[:2] == ["netbird", "status"]:
             return SimpleNamespace(returncode=0, stdout='{"netbirdIp":"192.0.2.2/24"}')
+        if command[:2] == ["git", "ls-remote"]:
+            return SimpleNamespace(returncode=0, stdout="a" * 40 + "\trefs/heads/main\n")
         return SimpleNamespace(returncode=1 if "is-active" in command else 0)
 
     monkeypatch.setattr(enroll.subprocess, "run", run)
     enroll.main()
     assert any(command[:2] == ["netbird", "up"] for command in calls)
     assert any(command[0] == "systemd-run" for command in calls)
+    assert any("?rev=" + "a" * 40 in argument for command in calls for argument in command)
     assert any("--setenv=PATH=/run/current-system/sw/bin" in command for command in calls)
     assert json.loads((tmp_path / "etc/peer.json").read_text())["peers"] == request["peers"]
     assert (tmp_path / "sextant/credential").read_text() == "test-token"

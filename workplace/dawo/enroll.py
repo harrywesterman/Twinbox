@@ -64,6 +64,38 @@ def fleet_directory(state, sextant):
     return netrc, credentials
 
 
+def fleet_revision(sextant, credentials):
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", sextant["branch"]):
+        raise ValueError("Invalid fleet branch")
+    env = {
+        **os.environ,
+        "GIT_CONFIG_COUNT": "1",
+        "GIT_CONFIG_KEY_0": "credential.helper",
+        "GIT_CONFIG_VALUE_0": "store --file=" + str(credentials),
+        "GIT_TERMINAL_PROMPT": "0",
+    }
+    result = subprocess.run(
+        [
+            "git",
+            "ls-remote",
+            "--exit-code",
+            sextant["fleetRepoUrl"],
+            "refs/heads/" + sextant["branch"],
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+        env=env,
+        timeout=120,
+    )
+    fields = result.stdout.split()
+    if len(fields) != 2 or not re.fullmatch(r"[a-f0-9]{40}", fields[0]):
+        raise ValueError("Invalid fleet revision")
+    if fields[1] != "refs/heads/" + sextant["branch"]:
+        raise ValueError("Unexpected fleet branch")
+    return fields[0]
+
+
 def main():
     os.umask(0o077)
     runtime = Path("/run/twinbox")
@@ -132,6 +164,7 @@ def main():
                     stderr=subprocess.DEVNULL,
                 )
                 if switch.returncode != 0:
+                    revision = fleet_revision(sextant, git_credentials)
                     subprocess.run(
                         ["systemctl", "reset-failed", "twinbox-fleet-switch.service"],
                         stdout=subprocess.DEVNULL,
@@ -155,7 +188,12 @@ def main():
                             "/run/current-system/sw/bin/nixos-rebuild",
                             "switch",
                             "--flake",
-                            "git+" + sextant["fleetRepoUrl"] + "#" + sextant["tag"],
+                            "git+"
+                            + sextant["fleetRepoUrl"]
+                            + "?rev="
+                            + revision
+                            + "#"
+                            + sextant["tag"],
                         ],
                         check=True,
                         stdout=subprocess.DEVNULL,

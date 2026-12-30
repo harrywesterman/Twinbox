@@ -1,7 +1,11 @@
 """Contracts for the opt-in DAWO workplace and Authentik outpost."""
 
+import importlib.util
+import json
 from pathlib import Path
+from types import SimpleNamespace
 
+import pytest
 import yaml
 
 REPO = Path(__file__).resolve().parents[1]
@@ -11,6 +15,59 @@ OUTPOST = WORKPLACE / "authentik-outpost"
 
 def load_yaml(path):
     return yaml.safe_load(path.read_text(encoding="utf-8"))
+
+
+def test_initial_fleet_switch_uses_validated_branch_revision(monkeypatch, tmp_path):
+    spec = importlib.util.spec_from_file_location("dawo_enroll", WORKPLACE / "enroll.py")
+    enroll = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(enroll)
+    revision = "a" * 40
+    credentials = tmp_path / "git-credentials"
+
+    def run(command, **kwargs):
+        assert command == [
+            "git",
+            "ls-remote",
+            "--exit-code",
+            "https://fleet.example.org",
+            "refs/heads/main",
+        ]
+        assert kwargs["env"]["GIT_CONFIG_VALUE_0"] == "store --file=" + str(credentials)
+        return SimpleNamespace(stdout=revision + "\trefs/heads/main\n")
+
+    monkeypatch.setattr(enroll.subprocess, "run", run)
+    config = {"fleetRepoUrl": "https://fleet.example.org", "branch": "main"}
+    assert enroll.fleet_revision(config, credentials) == revision
+    monkeypatch.setattr(enroll.subprocess, "run", lambda *a, **k: SimpleNamespace(stdout="invalid"))
+    with pytest.raises(ValueError, match="Invalid fleet revision"):
+        enroll.fleet_revision(config, credentials)
+    with pytest.raises(ValueError, match="Invalid fleet branch"):
+        enroll.fleet_revision({**config, "branch": "../main"}, credentials)
+    assert "pkgs.git" in (WORKPLACE / "appliance.nix").read_text()
+
+
+def test_ci_source_preparation_rejects_unverified_content(monkeypatch, tmp_path):
+    spec = importlib.util.spec_from_file_location(
+        "prepare_dawo", REPO / "scripts/ci/prepare-dawo-inputs.py"
+    )
+    prepare = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(prepare)
+    lock = tmp_path / "flake.lock"
+    original = {
+        "nodes": {
+            name: {
+                "locked": {"url": "https://example.org/source", "rev": "abc", "narHash": "expected"}
+            }
+            for name in prepare.INPUTS
+        }
+    }
+    lock.write_text(json.dumps(original))
+    monkeypatch.setattr(prepare, "download", lambda url: b"archive")
+    monkeypatch.setattr(prepare, "extract_archive", lambda data, destination: None)
+    monkeypatch.setattr(prepare.subprocess, "check_output", lambda *a, **k: "incorrect")
+    with pytest.raises(ValueError, match="Source hash mismatch"):
+        prepare.prepare(lock, tmp_path / "sources")
+    assert json.loads(lock.read_text()) == original
 
 
 def test_personal_vm_uses_local_autologin_and_private_tailremote():
