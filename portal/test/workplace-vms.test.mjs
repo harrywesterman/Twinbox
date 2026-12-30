@@ -36,6 +36,8 @@ test("create, start, stop and delete only the owner's workspace", async () => {
   const guestRequests = [];
   let vm = null;
   const fetcher = async (url, options) => {
+    if (url.includes("/api/v1/"))
+      assert.equal(new URL(url).hostname, "sextant.sextant.svc.cluster.local");
     const route = new URL(url).pathname;
     const method = options.method;
     const body = options.body ? JSON.parse(options.body) : {};
@@ -109,7 +111,12 @@ test("create, start, stop and delete only the owner's workspace", async () => {
         managementUrl: "https://bird.example",
         token: "test",
       },
-      sextant: { url: "https://sextant.example", token: "test", hardware: "vm" },
+      sextant: {
+        url: "https://sextant.example",
+        apiUrl: "http://sextant.sextant.svc.cluster.local",
+        token: "test",
+        hardware: "vm",
+      },
     },
     directory,
     fetcher: unwrap,

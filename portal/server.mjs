@@ -77,6 +77,20 @@ if (process.env.TWINBOX_WORKPLACE_CONFIG || process.env.TWINBOX_WORKPLACE_CONFIG
   ]) {
     if (new URL(url).protocol !== "https:") throw new Error("Workplace APIs require HTTPS");
   }
+  if (config.sextant.apiUrl) {
+    const api = new URL(config.sextant.apiUrl);
+    if (
+      api.protocol !== "http:" ||
+      !api.hostname.endsWith(".svc.cluster.local") ||
+      api.username ||
+      api.password ||
+      api.pathname !== "/" ||
+      api.search ||
+      api.hash
+    ) {
+      throw new Error("Sextant API URL must be a cluster service");
+    }
+  }
   if (config.sextant.fleetRepoUrl !== config.sextant.url.replace(/\/$/, "") + "/fleet.git") {
     throw new Error("Workplace fleet repository must be served by the Sextant console");
   }

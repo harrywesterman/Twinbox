@@ -52,12 +52,12 @@ export function createWorkspaceManager({
     await fs.writeFile(temporary, JSON.stringify(state), { mode: 0o600 });
     await fs.rename(temporary, filename(subject));
   }
-  async function request(base, authorization, route, method = "GET", body) {
+  async function request(base, authorization, route, method = "GET", body, timeout = 30000) {
     const response = await fetcher(base.replace(/\/$/, "") + route, {
       method,
       headers: { Authorization: authorization, "Content-Type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
-      signal: globalThis.AbortSignal.timeout(30000),
+      signal: globalThis.AbortSignal.timeout(timeout),
     });
     if (!response.ok) throw new Error("External API request failed (" + response.status + ")");
     if (response.status === 204) return null;
@@ -75,8 +75,15 @@ export function createWorkspaceManager({
   };
   const bird = (route, method, body) =>
     request(config.netbird.url + "/api", "Token " + config.netbird.token, route, method, body);
-  const sextant = (route, method, body) =>
-    request(config.sextant.url + "/api/v1", "Bearer " + config.sextant.token, route, method, body);
+  const sextant = (route, method = "GET", body) =>
+    request(
+      (config.sextant.apiUrl || config.sextant.url) + "/api/v1",
+      "Bearer " + config.sextant.token,
+      route,
+      method,
+      body,
+      method === "GET" ? 30000 : 900000
+    );
   const node = "/nodes/" + segment(config.proxmox.node);
   const vm = (state) => node + "/qemu/" + state.vmid;
   async function task(upid) {
