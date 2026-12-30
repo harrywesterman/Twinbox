@@ -22,7 +22,7 @@ bridge=$4
 
 # Proxmox rejects an existing VMID. Never modify an existing VM.
 qm create "$vmid" --name twinbox-dawo-template --memory 8192 --cores 4 \
-  --scsihw virtio-scsi-single --net0 "virtio,bridge=$bridge" --agent enabled=1
+  --scsihw virtio-scsi-single --net0 "virtio,bridge=$bridge" --agent enabled=1 --vga std,memory=128
 qm importdisk "$vmid" "$image" "$storage" --format raw
 disk=$(qm config "$vmid" | sed -n 's/^unused0: \([^,]*\).*/\1/p')
 [[ -n "$disk" ]] || { echo "Imported disk not found; inspect VM $vmid." >&2; exit 1; }

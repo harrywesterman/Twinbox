@@ -17,6 +17,11 @@ def load_yaml(path):
     return yaml.safe_load(path.read_text(encoding="utf-8"))
 
 
+def test_proxmox_template_allocates_video_memory_for_high_resolutions():
+    script = (WORKPLACE / "import-template.sh").read_text(encoding="utf-8")
+    assert "--vga std,memory=128" in script
+
+
 def test_initial_fleet_switch_uses_validated_branch_revision(monkeypatch, tmp_path):
     spec = importlib.util.spec_from_file_location("dawo_enroll", WORKPLACE / "enroll.py")
     enroll = importlib.util.module_from_spec(spec)
