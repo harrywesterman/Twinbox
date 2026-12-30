@@ -17,7 +17,7 @@ spec:
     spec:
       containers:
         - name: auth-jitsi
-          image: ghcr.io/harrywesterman/twinbox-manager-worker:jitsi-openid-sha-222ed2f
+          image: ghcr.io/harrywesterman/twinbox-manager-worker:jitsi-openid-sha-a363626
           imagePullPolicy: Always
           envFrom:
             - secretRef:
