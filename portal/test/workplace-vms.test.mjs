@@ -10,6 +10,7 @@ import {
   matchDexUser,
   matchVerifiedUser,
   ownerPeers,
+  workspacePeers,
   workspaceName,
 } from "../workplace-vms.mjs";
 
@@ -101,6 +102,17 @@ test("workspace names and NetBird peers are bound to the identity", () => {
   assert.deepEqual(ownerPeers([{ user_id: "bob", connected: true, ip: "peer" }], "alice"), []);
 });
 
+test("workspace peer selection requires the VM group and matching peer name", () => {
+  const peers = [
+    { id: "vm", name: "workspace", hostname: "system-host", connected: true },
+    { id: "other", name: "workspace", connected: true },
+  ];
+  const group = { name: "workspace-vm", peers: [{ id: "vm" }] };
+  assert.deepEqual(workspacePeers(peers, group, "workspace"), [peers[0]]);
+  assert.deepEqual(workspacePeers(peers, { ...group, name: "other-vm" }, "workspace"), []);
+  assert.deepEqual(workspacePeers(peers, undefined, "workspace"), []);
+});
+
 test("verified email mapping requires one active regular NetBird user", () => {
   const alice = { id: "alice-id", email: "Alice@example.org", status: "active" };
   assert.equal(matchVerifiedUser([alice], " alice@example.org "), "alice-id");
@@ -159,8 +171,17 @@ test("create, start, stop and delete only the owner's workspace", async () => {
     else if (route.endsWith("/agent/file-write")) {
       const request = JSON.parse(body.content);
       guestRequests.push(request);
-      if (request.setupKey)
-        peers.push({ id: "vm-peer", hostname: vm.name, connected: true, ip: "192.0.2.2" });
+      if (request.setupKey) {
+        peers.push({
+          id: "vm-peer",
+          name: vm.name,
+          hostname: "system-host",
+          connected: true,
+          ip: "192.0.2.2",
+        });
+        const group = groups.find((entry) => entry.name === vm.name + "-vm");
+        group.peers = [{ id: "vm-peer" }];
+      }
       data = {};
     } else if (route.endsWith("/agent/exec")) {
       guestCommands.push(body.command);

@@ -79,8 +79,16 @@ export function workplaceApiFixture(address) {
       if (p.endsWith("/agent/file-write")) {
         const request = JSON.parse(body.content);
         guestRequests.push(request);
-        if (request.setupKey && peers.length === 1)
-          peers.push({ id: "vm-peer", hostname: vm.name, connected: true, ip: address });
+        if (request.setupKey && peers.length === 1) {
+          peers.push({
+            id: "vm-peer",
+            name: vm.name,
+            hostname: "system-host",
+            connected: true,
+            ip: address,
+          });
+          groups.find((group) => group.name === vm.name + "-vm").peers = [{ id: "vm-peer" }];
+        }
         return pve({});
       }
       if (p.endsWith("/agent/exec")) return pve({ pid: 1 });

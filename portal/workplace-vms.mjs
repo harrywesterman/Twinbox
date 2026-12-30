@@ -17,6 +17,15 @@ export function ownerPeers(peers, userId) {
   return peers.filter((peer) => peer.user_id === userId && peer.connected && peer.ip);
 }
 
+export function workspacePeers(peers, group, name) {
+  if (!Array.isArray(peers) || !Array.isArray(group?.peers) || group.name !== name + "-vm")
+    return [];
+  const members = new Set(group.peers.map((peer) => (typeof peer === "string" ? peer : peer.id)));
+  return peers.filter(
+    (peer) => members.has(peer.id) && (peer.name === name || peer.hostname === name)
+  );
+}
+
 export function canRebindUnprovisioned(state, subject) {
   const allowed = new Set(["name", "subject", "userId", "status", "pendingAction", "error"]);
   return Boolean(
@@ -406,10 +415,11 @@ export function createWorkspaceManager({
         const policy = policies.find((entry) => entry.name === state.name);
         if (policy) await bird("/policies/" + segment(policy.id), "DELETE");
         const peers = await bird("/peers");
-        for (const peer of peers.filter((entry) => entry.hostname === state.name)) {
+        const groups = await bird("/groups");
+        const targetGroup = groups.find((entry) => entry.id === state.targetGroup);
+        for (const peer of workspacePeers(peers, targetGroup, state.name)) {
           await bird("/peers/" + segment(peer.id), "DELETE");
         }
-        const groups = await bird("/groups");
         for (const group of groups.filter((entry) =>
           [state.name + "-owner", state.name + "-vm"].includes(entry.name)
         )) {
@@ -461,7 +471,10 @@ export function createWorkspaceManager({
   }
   async function updateAddress(state) {
     const peers = await bird("/peers");
-    const target = peers.find((peer) => peer.hostname === state.name && peer.connected);
+    const groups = await bird("/groups");
+    const group = groups.find((entry) => entry.id === state.targetGroup);
+    const targets = workspacePeers(peers, group, state.name).filter((peer) => peer.connected);
+    const target = targets.length === 1 ? targets[0] : null;
     if (!target?.ip || !/^[0-9.]+$/.test(target.ip)) throw new Error("Workspace peer unavailable");
     state.url = "http://" + target.ip + ":7443";
   }
