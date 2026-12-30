@@ -104,15 +104,15 @@ export function createWorkspaceManager({
       throw new Error("VM identity mismatch");
     }
   }
-  async function guestCommand(state, command) {
+  async function guestCommand(state, command, allowFailure = false) {
     const result = await pve(vm(state) + "/agent/exec", "POST", {
       command,
     });
     for (let i = 0; i < 120; i++) {
       const status = await pve(vm(state) + "/agent/exec-status?pid=" + result.pid);
       if (status.exited) {
-        if (status.exitcode !== 0) throw new Error("Guest enrollment failed");
-        return;
+        if (status.exitcode !== 0 && !allowFailure) throw new Error("Guest enrollment failed");
+        return status.exitcode;
       }
       await sleep(2000);
     }
@@ -149,22 +149,18 @@ export function createWorkspaceManager({
     throw new Error("Guest agent unavailable");
   }
   async function waitFleet(state) {
+    let retries = 0;
+    const systemctl = "/run/current-system/sw/bin/systemctl";
+    const unit = "twinbox-fleet-switch.service";
     for (let attempt = 0; attempt < 360; attempt++) {
-      const result = await pve(vm(state) + "/agent/exec", "POST", {
-        command: [
-          "/run/current-system/sw/bin/systemctl",
-          "is-active",
-          "--quiet",
-          "twinbox-fleet-switch.service",
-        ],
-      });
-      let status;
-      for (let poll = 0; poll < 30; poll++) {
-        status = await pve(vm(state) + "/agent/exec-status?pid=" + result.pid);
-        if (status.exited) break;
-        await sleep(1000);
+      if ((await guestCommand(state, [systemctl, "is-active", "--quiet", unit], true)) === 0)
+        return;
+      if ((await guestCommand(state, [systemctl, "is-failed", "--quiet", unit], true)) === 0) {
+        if (retries++ >= 3) throw new Error("Sextant configuration switch failed");
+        await sleep(30000);
+        await guestCommand(state, [systemctl, "reset-failed", unit]);
+        await guestCommand(state, [systemctl, "restart", "--no-block", unit]);
       }
-      if (status?.exited && status.exitcode === 0) return;
       await sleep(5000);
     }
     throw new Error("Sextant configuration switch timed out");

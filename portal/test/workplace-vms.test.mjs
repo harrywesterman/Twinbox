@@ -37,6 +37,7 @@ test("create, start, stop and delete only the owner's workspace", async () => {
   const guestCommands = [];
   let vm = null;
   let taskPolls = 0;
+  let switchRestarted = false;
   const fetcher = async (url, options) => {
     if (url.includes("/api2/") && options.method === "POST") {
       assert.notEqual(options.body, undefined);
@@ -78,9 +79,15 @@ test("create, start, stop and delete only the owner's workspace", async () => {
       data = {};
     } else if (route.endsWith("/agent/exec")) {
       guestCommands.push(body.command);
+      if (body.command.includes("restart")) switchRestarted = true;
       data = { pid: 1 };
-    } else if (route.endsWith("/agent/exec-status")) data = { exited: true, exitcode: 0 };
-    else if (route.endsWith("/peers")) data = peers;
+    } else if (route.endsWith("/agent/exec-status")) {
+      const command = guestCommands.at(-1);
+      data = {
+        exited: true,
+        exitcode: command.includes("is-active") && !switchRestarted ? 3 : 0,
+      };
+    } else if (route.endsWith("/peers")) data = peers;
     else if (route.endsWith("/groups") && method === "GET") data = groups;
     else if (route.endsWith("/groups") && method === "POST") {
       data = { id: String(groups.length), ...body };
@@ -136,6 +143,7 @@ test("create, start, stop and delete only the owner's workspace", async () => {
     assert.equal((await manager.read("alice")).status, "ready");
     assert.ok(taskPolls > 301);
     assert.ok(guestCommands.some((command) => command.includes("set-environment")));
+    assert.ok(guestCommands.some((command) => command.includes("restart")));
     assert.equal(policies[0].rules[0].bidirectional, false);
     assert.deepEqual(policies[0].rules[0].ports, ["7443"]);
     assert.equal(policies[0].rules[1].protocol, "udp");
