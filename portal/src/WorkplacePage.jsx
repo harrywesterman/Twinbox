@@ -4,22 +4,29 @@ export default function WorkplacePage() {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [identityRequired, setIdentityRequired] = useState(false);
   const refresh = useCallback(async () => {
     try {
       const response = await fetch("/api/workplace");
       const result = await response.json();
+      if (result.code === "netbird_identity_required") setIdentityRequired(true);
       if (!response.ok) throw new Error(result.error || "Werkplek ophalen mislukt");
+      setError("");
       setData(result);
     } catch (failure) {
       setError(failure.message);
+    } finally {
+      setLoading(false);
     }
   }, []);
 
   useEffect(() => {
+    if (identityRequired) return;
     refresh();
     const timer = window.setInterval(refresh, 5000);
     return () => window.clearInterval(timer);
-  }, [refresh]);
+  }, [refresh, identityRequired]);
 
   async function action(name) {
     if (
@@ -51,7 +58,14 @@ export default function WorkplacePage() {
     <section className="panel">
       <h1>Mijn DAWO-werkplek</h1>
       {error && <p role="alert">{error}</p>}
-      {!data && <p>Werkplek ophalen…</p>}
+      {identityRequired && (
+        <p>
+          <a className="primary-button" href="/auth/login?reauth=1&returnTo=%2Fworkplace">
+            Opnieuw aanmelden via Authentik
+          </a>
+        </p>
+      )}
+      {loading && <p>Werkplek ophalen…</p>}
       {data && !data.enabled && <p>DAWO-werkplekken zijn nog niet geconfigureerd.</p>}
       {data?.enabled && (
         <>

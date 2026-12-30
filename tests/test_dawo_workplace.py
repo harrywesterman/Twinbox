@@ -146,7 +146,8 @@ def test_site_gitops_wires_workplace_secrets_and_ca():
 def test_portal_menu_supports_verified_email_and_respects_configuration():
     server = (REPO / "portal/server.mjs").read_text(encoding="utf-8")
     app = (REPO / "portal/src/App.jsx").read_text(encoding="utf-8")
-    assert "workplaceManager && (session.netbirdUserId || session.verifiedNetbirdEmail)" in server
+    assert "workplaceEnabled: Boolean(workplaceManager)" in server
+    assert 'code: "netbird_identity_required"' in server
     assert "hasWorkplace={Boolean(session?.workplaceEnabled)}" in app
 
 

@@ -995,7 +995,7 @@ async function renderAppShell(_req, res) {
 app.get("/auth/login", async (req, res) => {
   try {
     const session = getCurrentSession(req);
-    if (session) {
+    if (session && req.query.reauth !== "1") {
       res.redirect(sanitizeReturnTo(req.query.returnTo));
       return;
     }
@@ -1121,7 +1121,10 @@ async function workplaceIdentity(session, res) {
       return "";
     }
   }
-  res.status(403).json({ error: "NetBird identity ontbreekt" });
+  res.status(403).json({
+    code: "netbird_identity_required",
+    error: "Je Portal-account kon nog niet aan een actief NetBird-account worden gekoppeld.",
+  });
   return "";
 }
 
@@ -1185,9 +1188,7 @@ app.get("/api/session", (req, res) => {
     session: {
       ...session,
       ...buildPortalCapabilities(session.groups),
-      workplaceEnabled: Boolean(
-        workplaceManager && (session.netbirdUserId || session.verifiedNetbirdEmail)
-      ),
+      workplaceEnabled: Boolean(workplaceManager),
     },
   });
 });

@@ -1840,6 +1840,25 @@ test("authenticated workplace lifecycle isolates users and cleans up resources",
       .split(";")[0];
     const session = await fetch(origin + "/api/session", { headers: { Cookie: cookie } });
     assert.equal((await session.json()).session.workplaceEnabled, true);
+    const legacyCookie = createSignedSessionCookie({
+      sub: "portal-admin-1",
+      email: "admin@example.com",
+    });
+    const legacySession = await fetch(origin + "/api/session", {
+      headers: { Cookie: legacyCookie },
+    });
+    assert.equal((await legacySession.json()).session.workplaceEnabled, true);
+    const legacyWorkplace = await fetch(origin + "/api/workplace", {
+      headers: { Cookie: legacyCookie },
+    });
+    assert.equal(legacyWorkplace.status, 403);
+    assert.equal((await legacyWorkplace.json()).code, "netbird_identity_required");
+    const reauth = await fetch(origin + "/auth/login?reauth=1&returnTo=%2Fworkplace", {
+      headers: { Cookie: legacyCookie },
+      redirect: "manual",
+    });
+    assert.equal(reauth.status, 302);
+    assert.equal(new URL(reauth.headers.get("location")).searchParams.get("response_type"), "code");
     const workplace = await fetch(origin + "/api/workplace", { headers: { Cookie: cookie } });
     assert.equal(workplace.status, 200);
     assert.equal((await workplace.json()).enabled, true);
