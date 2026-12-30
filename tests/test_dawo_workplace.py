@@ -22,6 +22,12 @@ def test_proxmox_template_allocates_video_memory_for_high_resolutions():
     assert "--vga std,memory=128" in script
 
 
+def test_dawo_enables_netbird_desktop_ui():
+    appliance = (WORKPLACE / "appliance.nix").read_text(encoding="utf-8")
+    assert "services.netbird.enable = true;" in appliance
+    assert "services.netbird.ui.enable = true;" in appliance
+
+
 def test_initial_fleet_switch_uses_validated_branch_revision(monkeypatch, tmp_path):
     spec = importlib.util.spec_from_file_location("dawo_enroll", WORKPLACE / "enroll.py")
     enroll = importlib.util.module_from_spec(spec)

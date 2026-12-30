@@ -42,7 +42,7 @@ in
     hardware.graphics.extraPackages = lib.mkForce [ ];
     hardware.graphics.extraPackages32 = lib.mkForce [ ];
     services.netbird.enable = true;
-    services.netbird.ui.enable = false;
+    services.netbird.ui.enable = true;
     networking.firewall.interfaces.${config.services.netbird.clients.default.interface} = {
       allowedTCPPorts = [ 7443 ];
       allowedUDPPortRanges = [
