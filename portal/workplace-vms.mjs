@@ -17,6 +17,19 @@ export function ownerPeers(peers, userId) {
   return peers.filter((peer) => peer.user_id === userId && peer.connected && peer.ip);
 }
 
+export function canRebindUnprovisioned(state, subject) {
+  const allowed = new Set(["name", "subject", "userId", "status", "pendingAction", "error"]);
+  return Boolean(
+    state &&
+    state.subject === subject &&
+    state.name === workspaceName(subject) &&
+    state.status === "error" &&
+    state.pendingAction === "create" &&
+    state.error === "No connected NetBird peer for this account" &&
+    Object.keys(state).every((key) => allowed.has(key))
+  );
+}
+
 export function matchVerifiedUser(users, email) {
   if (!Array.isArray(users) || typeof email !== "string" || !email.trim()) return "";
   const matches = users.filter(
@@ -478,7 +491,7 @@ export function createWorkspaceManager({
   }
   async function operate(subject, userId, action) {
     if (!subject || !userId) throw new Error("NetBird identity is required");
-    const state = await read(subject);
+    const state = await readForUser(subject, userId);
     if (active.has(subject)) return { ...state, busy: true };
     if (state && state.userId !== userId) throw new Error("Workspace identity changed");
     if (action === "create" && state && state.pendingAction !== "create") return state;
@@ -491,6 +504,20 @@ export function createWorkspaceManager({
     if (state) delete state.error;
     schedule(subject, userId, action, state);
     return { ...state, status: action === "create" ? "provisioning" : action, busy: true };
+  }
+  async function readForUser(subject, userId) {
+    const state = await read(subject);
+    if (
+      userId &&
+      state &&
+      state.userId !== userId &&
+      !active.has(subject) &&
+      canRebindUnprovisioned(state, subject)
+    ) {
+      // The old identity was recorded before any external resources were created.
+      return { ...state, userId };
+    }
+    return state;
   }
   async function reconcile() {
     let files;
@@ -529,6 +556,7 @@ export function createWorkspaceManager({
   }
   return {
     read,
+    readForUser,
     operate,
     reconcile,
     resolveUser,

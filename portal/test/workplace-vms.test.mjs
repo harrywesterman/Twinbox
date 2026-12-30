@@ -5,12 +5,52 @@ import path from "node:path";
 import test from "node:test";
 import {
   createWorkspaceManager,
+  canRebindUnprovisioned,
   decodeDexUserId,
   matchDexUser,
   matchVerifiedUser,
   ownerPeers,
   workspaceName,
 } from "../workplace-vms.mjs";
+
+test("only an unprovisioned failed creation can be rebound", async () => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), "workplace-rebind-"));
+  try {
+    const subject = "alice";
+    const state = {
+      name: workspaceName(subject),
+      subject,
+      userId: "old",
+      status: "error",
+      pendingAction: "create",
+      error: "No connected NetBird peer for this account",
+    };
+    assert.equal(canRebindUnprovisioned(state, subject), true);
+    for (const change of [
+      { vmid: 123 },
+      { keyId: "key" },
+      { status: "ready" },
+      { pendingAction: "delete" },
+      { subject: "bob" },
+    ]) {
+      assert.equal(canRebindUnprovisioned({ ...state, ...change }, subject), false);
+    }
+    await fs.writeFile(
+      path.join(directory, workspaceName(subject) + ".json"),
+      JSON.stringify(state)
+    );
+    const manager = createWorkspaceManager({ config: { proxmox: { node: "test" } }, directory });
+    assert.equal((await manager.readForUser(subject, "new")).userId, "new");
+    assert.equal((await manager.read(subject)).userId, "old");
+    await fs.writeFile(
+      path.join(directory, workspaceName(subject) + ".json"),
+      JSON.stringify({ ...state, vmid: 123 })
+    );
+    assert.equal((await manager.readForUser(subject, "new")).userId, "old");
+  } finally {
+    await fs.rm(directory, { recursive: true, force: true });
+  }
+});
 
 test("Dex identity requires the exact trusted issuer, connector and active subject", () => {
   const encode = (subject, connector) => {

@@ -1135,7 +1135,7 @@ app.get("/api/workplace", async (req, res) => {
   if (!workplaceManager) return res.json({ enabled: false });
   const userId = await workplaceIdentity(session, res);
   if (!userId) return;
-  const state = await workplaceManager.read(session.sub);
+  const state = await workplaceManager.readForUser(session.sub, userId);
   if (state && state.userId !== userId) {
     return res.status(403).json({ error: "Werkplekidentiteit gewijzigd" });
   }
