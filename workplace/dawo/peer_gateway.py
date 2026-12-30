@@ -54,7 +54,7 @@ class Gateway(http.server.BaseHTTPRequestHandler):
                 self.headers.get("Host"),
                 self.headers.get("Origin"),
                 peer,
-                server.authority,
+                config.get("authority", server.authority),
             )
             for peer in config["peers"]
         ):

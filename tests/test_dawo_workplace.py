@@ -84,6 +84,10 @@ def test_personal_vm_uses_local_autologin_and_private_tailremote():
     assert "app-org.twinbox.TailRemote" in personal
     assert "kde-authorized remote-desktop org.twinbox.TailRemote yes" in personal
     assert "plasma.enable = lib.mkOverride 40 true" in personal
+    assert "[Daemon][$i]" in personal
+    assert "Autolock=false" in personal
+    assert "plasma-apply-wallpaperimage" in personal
+    assert "Twinbox" in (WORKPLACE / "twinbox-wallpaper.svg").read_text()
     assert "nixosConfigurations.personal" in flake
 
 

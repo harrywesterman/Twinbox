@@ -178,6 +178,7 @@ test("create, start, stop and delete only the owner's workspace", async () => {
           hostname: "system-host",
           connected: true,
           ip: "192.0.2.2",
+          dns_label: "vm.netbird.example",
         });
         const group = groups.find((entry) => entry.name === vm.name + "-vm");
         group.peers = [{ id: "vm-peer" }];
@@ -247,6 +248,7 @@ test("create, start, stop and delete only the owner's workspace", async () => {
     await manager.operate("alice", "alice-id", "create");
     await manager.idle();
     assert.equal((await manager.read("alice")).status, "ready");
+    assert.equal((await manager.read("alice")).url, "http://vm.netbird.example:7443");
     assert.ok(taskPolls > 301);
     assert.ok(guestCommands.some((command) => command.includes("set-environment")));
     assert.ok(guestCommands.some((command) => command.includes("restart")));

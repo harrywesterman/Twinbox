@@ -206,17 +206,28 @@ def main():
     for _ in range(60):
         result = subprocess.run(["netbird", "status", "--json"], capture_output=True, text=True)
         if result.returncode == 0:
-            address = json.loads(result.stdout).get("netbirdIp", "").split("/")[0]
+            status = json.loads(result.stdout)
+            address = status.get("netbirdIp", "").split("/")[0]
             if address:
                 address = str(ipaddress.ip_address(address))
+                hostname = status.get("fqdn", "").rstrip(".").lower()
+                if (
+                    not re.fullmatch(r"[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?", hostname)
+                    or "." not in hostname
+                ):
+                    time.sleep(2)
+                    continue
                 config = {
                     "bind": address,
                     "peers": peers,
                     "port": 7443,
-                    "authority": f"{address}:7443",
+                    "authority": f"{hostname}:7443",
                 }
                 target = Path("/etc/twinbox/peer.json")
                 target.parent.mkdir(parents=True, exist_ok=True)
+                # The gateway runs as the workplace user. The enrollment umask
+                # is 077, so mkdir alone would leave this directory root-only.
+                target.parent.chmod(0o755)
                 temporary = target.with_suffix(".tmp")
                 temporary.write_text(json.dumps(config))
                 temporary.chmod(0o644)

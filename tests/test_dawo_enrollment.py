@@ -108,7 +108,9 @@ def test_initial_enrollment_also_configures_owner_and_fleet(tmp_path, monkeypatc
     def run(command, **_kwargs):
         calls.append(command)
         if command[:2] == ["netbird", "status"]:
-            return SimpleNamespace(returncode=0, stdout='{"netbirdIp":"192.0.2.2/24"}')
+            return SimpleNamespace(
+                returncode=0, stdout='{"netbirdIp":"192.0.2.2/24","fqdn":"vm.netbird.example"}'
+            )
         if command[:2] == ["git", "ls-remote"]:
             return SimpleNamespace(returncode=0, stdout="a" * 40 + "\trefs/heads/main\n")
         return SimpleNamespace(returncode=1 if "is-active" in command else 0)
@@ -120,6 +122,12 @@ def test_initial_enrollment_also_configures_owner_and_fleet(tmp_path, monkeypatc
     assert any("?rev=" + "a" * 40 in argument for command in calls for argument in command)
     assert any("--setenv=PATH=/run/current-system/sw/bin" in command for command in calls)
     assert json.loads((tmp_path / "etc/peer.json").read_text())["peers"] == request["peers"]
+    assert (
+        json.loads((tmp_path / "etc/peer.json").read_text())["authority"]
+        == "vm.netbird.example:7443"
+    )
+    assert (tmp_path / "etc").stat().st_mode & 0o777 == 0o755
+    assert (tmp_path / "etc/peer.json").stat().st_mode & 0o777 == 0o644
     assert (tmp_path / "sextant/credential").read_text() == "test-token"
     fleet = tmp_path / "state/fleet"
     assert fleet.stat().st_mode & 0o777 == 0o700

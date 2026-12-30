@@ -381,7 +381,11 @@ export function createWorkspaceManager({
         sextant: sextantIdentity,
       });
       await waitFleet(state);
-      state.peerAddresses = (await ensureNetwork(state, userId)).map((p) => p.ip).sort();
+      const sources = await ensureNetwork(state, userId);
+      state.peerAddresses = sources.map((p) => p.ip).sort();
+      // Re-run enrollment after the fleet switch so the current module writes
+      // the NetBird DNS authority even when the template used an older one.
+      await guest(state, { peer: state.peer, peers: state.peerAddresses });
       await updateAddress(state);
       await bird("/setup-keys/" + segment(state.keyId), "DELETE");
       delete state.keyId;
@@ -475,8 +479,12 @@ export function createWorkspaceManager({
     const group = groups.find((entry) => entry.id === state.targetGroup);
     const targets = workspacePeers(peers, group, state.name).filter((peer) => peer.connected);
     const target = targets.length === 1 ? targets[0] : null;
-    if (!target?.ip || !/^[0-9.]+$/.test(target.ip)) throw new Error("Workspace peer unavailable");
-    state.url = "http://" + target.ip + ":7443";
+    const hostname = String(target?.dns_label || "")
+      .replace(/\.$/, "")
+      .toLowerCase();
+    if (!/^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/.test(hostname) || !hostname.includes("."))
+      throw new Error("Workspace NetBird DNS name unavailable");
+    state.url = "http://" + hostname + ":7443";
   }
   function schedule(subject, userId, action, state) {
     if (active.has(subject)) return false;

@@ -72,11 +72,22 @@ in
         enable = lib.mkForce true;
         user = lib.mkForce "workplace";
       };
-      environment.etc."xdg/kscreenlockerrc".text = ''
-        [Daemon]
+      environment.etc."xdg/kscreenlockerrc".text = lib.mkForce ''
+        [Daemon][$i]
         Autolock=false
         LockOnResume=false
       '';
+      systemd.user.services.twinbox-wallpaper = {
+        description = "Set the Twinbox Plasma wallpaper";
+        wantedBy = [ "graphical-session.target" ];
+        after = [ "graphical-session.target" ];
+        partOf = [ "graphical-session.target" ];
+        unitConfig.ConditionUser = "workplace";
+        serviceConfig = {
+          Type = "oneshot";
+          ExecStart = "${pkgs.kdePackages.plasma-workspace}/bin/plasma-apply-wallpaperimage ${./twinbox-wallpaper.svg}";
+        };
+      };
       systemd.user.services."app-org.twinbox.TailRemote" = {
         description = "Tailremote for the personal Plasma session";
         wantedBy = [ "graphical-session.target" ];
