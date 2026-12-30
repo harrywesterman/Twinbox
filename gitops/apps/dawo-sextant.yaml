@@ -17,6 +17,7 @@ spec:
         valuesObject:
           publicUrl: https://sextant.__ZONE_NAME__
           ingress:
+            enabled: false
             host: sextant.__ZONE_NAME__
           gitRemote:
             url: https://forgejo.__ZONE_NAME__/twinbox-dawo-fleet/fleet.git
@@ -28,12 +29,37 @@ spec:
     - repoURL: https://github.com/harrywesterman/Twinbox.git
       targetRevision: main
       ref: twinbox
+    - repoURL: https://github.com/harrywesterman/Twinbox.git
+      targetRevision: main
+      path: gitops/platform-apps/dawo-sextant-route
+      kustomize:
+        patches:
+          - target:
+              kind: IngressRoute
+              name: sextant
+            patch: |-
+              - op: replace
+                path: /spec/routes/0/match
+                value: Host(`sextant.__ZONE_NAME__`)
+          - target:
+              kind: IngressRoute
+              name: sextant-netbird
+            patch: |-
+              - op: replace
+                path: /spec/routes/0/match
+                value: Host(`sextant.__ZONE_NAME__`)
   destination:
     server: https://kubernetes.default.svc
     namespace: sextant
+  ignoreDifferences:
+    - group: ""
+      kind: Secret
+      name: sextant-gate-token
+      jsonPointers: [/data]
   syncPolicy:
     automated:
       prune: true
       selfHeal: true
     syncOptions:
       - CreateNamespace=true
+      - RespectIgnoreDifferences=true
