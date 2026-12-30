@@ -60,6 +60,7 @@
         assert standard.nextcloudUrl == null;
         assert !standard.authentik.enable;
         assert !standardConfig.dawo.identity.enable;
+        assert !(standardConfig.programs.firefox.policies ? Homepage);
         assert standardConfig.services.sssd.settings == { };
         assert !(standardConfig.environment.etc ? "dawo/ldap-ca.pem");
         assert !(standardConfig.systemd.services ? dawo-wait-for-identity-provider);
@@ -263,6 +264,8 @@
           assert !config.dawo.bootstrapUser.enable;
           assert config.dawo.sextant.enable;
           assert config.services.sextant-agent.enable;
+          assert config.programs.firefox.policies.Homepage.URL == "https://portal.example.org";
+          assert config.programs.firefox.policies.Homepage.StartPage == "homepage";
           assert config.disko.devices.disk.main.device == "/dev/disk/by-id/pilot-test-disk";
           assert builtins.isString config.system.build.toplevel.drvPath;
           pkgs.runCommand "twinbox-dawo-laptop-module-check" { } ''

@@ -55,6 +55,13 @@ in
     # Deploy reviewed configurations with their lock file as a unit.
     dawo.autoUpdate.enable = lib.mkOverride 90 false;
     programs.firefox.enable = true;
+    programs.firefox.policies = lib.mkIf (cfg.portalUrl != null) {
+      Homepage = {
+        URL = cfg.portalUrl;
+        StartPage = "homepage";
+        Locked = false;
+      };
+    };
 
     environment.systemPackages = [
       pkgs.nextcloud-client
