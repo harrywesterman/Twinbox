@@ -115,6 +115,15 @@ test("buildDashyConfig renders fixed, static, dynamic, and multi-item entries", 
 
   const platformSection = config.sections.find((section) => section.name === "Platform");
   assert(platformSection, "expected Platform section");
+  assert.deepEqual(
+    platformSection.items.find((item) => item.title === "Sextant"),
+    {
+      title: "Sextant",
+      description: "DAWO fleetbeheer",
+      icon: "fas fa-compass",
+      url: "https://sextant.tst.example.com",
+    }
+  );
   assert.deepEqual(platformSection.displayData, { sortBy: "alphabetical" });
 
   assert(
