@@ -15,6 +15,9 @@ spec:
         valueFiles:
           - $twinbox/workplace/dawo/sextant/values.yaml
         valuesObject:
+          image:
+            repository: ghcr.io/harrywesterman/twinbox-manager-worker
+            tag: "dawo-sextant-0.94.0"
           publicUrl: https://sextant.__ZONE_NAME__
           ingress:
             enabled: false

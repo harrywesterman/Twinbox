@@ -144,6 +144,7 @@ def main():
                             "--unit=twinbox-fleet-switch",
                             "--property=Type=oneshot",
                             "--remain-after-exit",
+                            "--setenv=PATH=/run/current-system/sw/bin",
                             "--setenv=HOME=/root",
                             "--setenv=GIT_CONFIG_COUNT=1",
                             "--setenv=GIT_CONFIG_KEY_0=credential.helper",

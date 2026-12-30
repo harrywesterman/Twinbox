@@ -115,6 +115,7 @@ def test_initial_enrollment_also_configures_owner_and_fleet(tmp_path, monkeypatc
     enroll.main()
     assert any(command[:2] == ["netbird", "up"] for command in calls)
     assert any(command[0] == "systemd-run" for command in calls)
+    assert any("--setenv=PATH=/run/current-system/sw/bin" in command for command in calls)
     assert json.loads((tmp_path / "etc/peer.json").read_text())["peers"] == request["peers"]
     assert (tmp_path / "sextant/credential").read_text() == "test-token"
     fleet = tmp_path / "state/fleet"

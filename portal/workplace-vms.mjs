@@ -104,13 +104,9 @@ export function createWorkspaceManager({
       throw new Error("VM identity mismatch");
     }
   }
-  async function guest(state, requestBody) {
-    await pve(vm(state) + "/agent/file-write", "POST", {
-      file: "/run/twinbox/request.json",
-      content: JSON.stringify(requestBody),
-    });
+  async function guestCommand(state, command) {
     const result = await pve(vm(state) + "/agent/exec", "POST", {
-      command: ["/run/current-system/sw/bin/systemctl", "start", "twinbox-personal-enroll.service"],
+      command,
     });
     for (let i = 0; i < 120; i++) {
       const status = await pve(vm(state) + "/agent/exec-status?pid=" + result.pid);
@@ -121,6 +117,25 @@ export function createWorkspaceManager({
       await sleep(2000);
     }
     throw new Error("Guest enrollment timed out");
+  }
+  async function guest(state, requestBody) {
+    if (requestBody.sextant) {
+      // Older templates launch the fleet switch through systemd-run without a Git PATH.
+      await guestCommand(state, [
+        "/run/current-system/sw/bin/systemctl",
+        "set-environment",
+        "PATH=/run/current-system/sw/bin",
+      ]);
+    }
+    await pve(vm(state) + "/agent/file-write", "POST", {
+      file: "/run/twinbox/request.json",
+      content: JSON.stringify(requestBody),
+    });
+    await guestCommand(state, [
+      "/run/current-system/sw/bin/systemctl",
+      "start",
+      "twinbox-personal-enroll.service",
+    ]);
   }
   async function waitGuest(state) {
     for (let i = 0; i < 120; i++) {

@@ -72,6 +72,11 @@ def test_site_gitops_wires_workplace_secrets_and_ca():
     ]
     assert "RespectIgnoreDifferences=true" in app["spec"]["syncPolicy"]["syncOptions"]
     assert app["spec"]["ignoreDifferences"][0]["name"] == "sextant-gate-token"
+    image = app["spec"]["sources"][0]["helm"]["valuesObject"]["image"]
+    dockerfile = (REPO / "images/dawo-sextant/Dockerfile").read_text()
+    workflow = (REPO / ".github/workflows/publish-dawo-sextant.yml").read_text()
+    assert "git-daemon" in dockerfile and "git-http-backend" in dockerfile
+    assert f"{image['repository']}:{image['tag']}" in workflow
     assert app["spec"]["sources"][0]["helm"]["valuesObject"]["ingress"]["enabled"] is False
     routes = list(
         yaml.safe_load_all(
