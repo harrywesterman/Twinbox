@@ -35,7 +35,11 @@ test("create, start, stop and delete only the owner's workspace", async () => {
   const devices = [];
   const guestRequests = [];
   let vm = null;
+  let taskPolls = 0;
   const fetcher = async (url, options) => {
+    if (url.includes("/api2/") && options.method === "POST") {
+      assert.notEqual(options.body, undefined);
+    }
     if (url.includes("/api/v1/"))
       assert.equal(new URL(url).hostname, "sextant.sextant.svc.cluster.local");
     const route = new URL(url).pathname;
@@ -52,9 +56,10 @@ test("create, start, stop and delete only the owner's workspace", async () => {
       assert.equal(body.pool, "dawo");
       vm = { name: body.name, vmid: 123 };
       data = "task";
-    } else if (route.endsWith("/status") && route.includes("/tasks/"))
-      data = { status: "stopped", exitstatus: "OK" };
-    else if (route.endsWith("/config")) data = vm;
+    } else if (route.endsWith("/status") && route.includes("/tasks/")) {
+      taskPolls++;
+      data = taskPolls <= 301 ? { status: "running" } : { status: "stopped", exitstatus: "OK" };
+    } else if (route.endsWith("/config")) data = vm;
     else if (route.endsWith("/status/current")) data = { status: vm.status || "stopped" };
     else if (route.endsWith("/status/start")) {
       vm.status = "running";
@@ -126,6 +131,7 @@ test("create, start, stop and delete only the owner's workspace", async () => {
     await manager.operate("alice", "alice-id", "create");
     await manager.idle();
     assert.equal((await manager.read("alice")).status, "ready");
+    assert.ok(taskPolls > 301);
     assert.equal(policies[0].rules[0].bidirectional, false);
     assert.deepEqual(policies[0].rules[0].ports, ["7443"]);
     assert.equal(policies[0].rules[1].protocol, "udp");

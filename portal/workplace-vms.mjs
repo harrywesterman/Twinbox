@@ -69,7 +69,7 @@ export function createWorkspaceManager({
       "PVEAPIToken=" + config.proxmox.token,
       route,
       method,
-      body
+      method === "POST" && body === undefined ? {} : body
     );
     return result.data;
   };
@@ -88,7 +88,7 @@ export function createWorkspaceManager({
   const vm = (state) => node + "/qemu/" + state.vmid;
   async function task(upid) {
     if (!upid) throw new Error("Missing Proxmox task");
-    for (let attempt = 0; attempt < 300; attempt++) {
+    for (let attempt = 0; attempt < 900; attempt++) {
       const status = await pve(node + "/tasks/" + segment(upid) + "/status");
       if (status.status === "stopped") {
         if (status.exitstatus !== "OK") throw new Error("Proxmox task failed");
@@ -134,7 +134,7 @@ export function createWorkspaceManager({
     throw new Error("Guest agent unavailable");
   }
   async function waitFleet(state) {
-    for (let attempt = 0; attempt < 180; attempt++) {
+    for (let attempt = 0; attempt < 360; attempt++) {
       const result = await pve(vm(state) + "/agent/exec", "POST", {
         command: [
           "/run/current-system/sw/bin/systemctl",
