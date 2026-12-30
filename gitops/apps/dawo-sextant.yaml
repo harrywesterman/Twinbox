@@ -6,8 +6,9 @@ metadata:
 spec:
   project: default
   sources:
-    - repoURL: https://codeberg.org/DAWO/DAWO-Sextant.git
-      targetRevision: 4e91a08e246cc305d01e370c8a45f7e8930f604c
+    # Forgejo mirror of DAWO-Sextant 4e91a08e246cc305d01e370c8a45f7e8930f604c.
+    - repoURL: https://forgejo.__ZONE_NAME__/twinbox-dawo-fleet/dawo-sextant-upstream.git
+      targetRevision: 6cf0b6be76c4c7431ff04929e7ed57be185422bb
       path: deploy/helm
       helm:
         releaseName: sextant

@@ -57,7 +57,16 @@ def test_site_gitops_wires_workplace_secrets_and_ca():
         v.get("secret", {}).get("secretName") == "twinbox-workplace-ca" for v in pod["volumes"]
     )
     app = load_yaml(REPO / "gitops/apps/dawo-sextant.yaml")
-    assert app["spec"]["sources"][0]["targetRevision"] in (WORKPLACE / "flake.lock").read_text()
+    chart = app["spec"]["sources"][0]
+    assert "forgejo.__ZONE_NAME__" in chart["repoURL"]
+    assert len(chart["targetRevision"]) == 40
+    lock = load_yaml(WORKPLACE / "flake.lock")
+    core_node = lock["nodes"][lock["root"]]["inputs"]["dawo"]
+    agent_node = lock["nodes"][core_node]["inputs"]["sextant"]
+    assert (
+        lock["nodes"][agent_node]["locked"]["rev"]
+        in (REPO / "gitops/apps/dawo-sextant.yaml").read_text()
+    )
     assert app["spec"]["sources"][0]["helm"]["valueFiles"] == [
         "$twinbox/workplace/dawo/sextant/values.yaml"
     ]
