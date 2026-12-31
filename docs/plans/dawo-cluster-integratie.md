@@ -11,7 +11,7 @@ Een beheerder kiest bij het inrichten van een cluster optioneel DAWO-werkplekken
 - `gitops/apps/dawo-sextant.yaml` en `dawo-workplace-secrets.yaml` bieden GitOps-bouwstenen. Ze leveren op zichzelf nog geen volledig ingerichte installatie op een nieuw cluster.
 - De proefomgeving gebruikte aanvullende siteconfiguratie, credentials en een Proxmox-template. Maak die stappen reproduceerbaar en houd secrets buiten Git.
 
-## Voorgestelde volgorde
+## Ontwerp en acceptatiecriteria
 
 ### 1. Installatiecontract en keuzescherm
 
@@ -40,13 +40,15 @@ Test op een schoon cluster en voer de wizard tweemaal uit. Test ook onderbreking
 ## Uitvoering en vrijgave
 
 De VM-installer, imagepublicatie, template-import en Portal-koppeling zijn
-uitgewerkt. De bootstrap maakt de Authentik-provider, Forgejo-fleet en
+geïmplementeerd. De bootstrap maakt de Authentik-provider, Forgejo-fleet en
 NetBird-werkgroep aan. Een beveiligd siteobject blijft nodig voor bestaande
 serviceaccounts en Proxmox-toegang. Zie
-[DAWO-VM-installatie](../dawo-vm-installatie.md) voor de invoer. Acceptatie op
-een schoon cluster en een volledige CI-imagebuild blijven nodig.
+[DAWO-VM-installatie](../dawo-vm-installatie.md) voor de invoer.
 
-Maak eerst de wizard en voorcontrole, daarna de templatevoorziening, vervolgens de secrets/GitOps en Portal-koppeling. Voeg per wijziging tests toe. Voer de Python- en Node-tests, lint, format en relevante Nix- en Portal-builds uit. Test de volledige keten op een nieuw proefcluster voordat de optie breed wordt aangeboden.
+De [releasebuild](https://github.com/harrywesterman/Twinbox/actions/runs/52837759075)
+heeft het Proxmox-image en de gelockte fleetbasis gepubliceerd en de
+voorbeeld-VM geëvalueerd. Acceptatie op een schoon cluster blijft nodig.
+Gebruik daarvoor de controles in stap 6 voordat de optie breed wordt aangeboden.
 
 Voor Management VM-code geldt de bestaande releasevolgorde via main, succesvolle imagepublicatie en daarna de Compose-refresh. Portal en clusterconfiguratie gaan via GitOps en Argo CD. Bij terugdraaien blijven bestaande VM's, volumes, fleet en herstelgegevens behouden. Verwijdering van een persoonlijke VM blijft een afzonderlijke bevestigde gebruikersactie.
 

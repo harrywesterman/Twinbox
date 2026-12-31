@@ -63,6 +63,7 @@ nav:
       - Scripts reference: scripts-reference.md
       - API reference: api-reference.md
       - Portal: portal.md
+      - DAWO VM installation: dawo-vm-installatie.md
       - Management consoles: management-consoles.md
       - SeaweedFS S3: seaweedfs-s3.md
       - Cloudflare: cloudflare.md

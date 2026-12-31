@@ -633,6 +633,51 @@ Catalog tiles can declare `admin_only: true` to appear in Dashy even when their 
 
 Apps installed through the App Installs flow are rendered in the portal catalog for end users and are excluded from Dashy tiles.
 
+## DAWO VM Workspaces
+
+The optional `install-dawo-workplace` wizard step configures personal DAWO
+VMs. The Management VM runs the installer, imports the pinned Proxmox template
+and provisions site credentials in OpenBao. The site bootstrap supplies the
+Proxmox and NetBird service accounts and, when importing a template, pinned
+SSH access to the selected node. The release contains the image, checksums and
+locked fleet seed.
+
+```mermaid
+graph TB
+    User["Employee browser"] -->|"OIDC"| Authentik["Authentik"]
+    User -->|"Workspace lifecycle"| Portal["Twinbox Portal"]
+    Portal -->|"VM and guest agent API"| Proxmox["Proxmox"]
+    Portal -->|"Peer groups, setup keys and private proxy"| NetBird["NetBird"]
+    Portal -->|"Device registration"| Sextant["Sextant"]
+    Sextant -->|"Validated fleet changes"| Forgejo["Forgejo fleet"]
+    Proxmox -->|"Personal VM"| Desktop["DAWO desktop"]
+    Desktop -->|"NetBird enrollment"| NetBird
+    Desktop -->|"Fleet updates"| Sextant
+    User -->|"HTTPS over NetBird"| NetBird
+    NetBird -->|"Private viewer"| Desktop
+    OpenBao["OpenBao"] -->|"External Secrets"| Portal
+    OpenBao -->|"External Secrets"| Sextant
+    Argo["Argo CD"] -->|"Deploys"| Sextant
+```
+
+The Portal binds the workspace to the authenticated user and checks the
+corresponding NetBird identity. It creates a personal VM, enrolls it with a
+one-use NetBird setup key and configures the private HTTPS viewer. The viewer
+gateway checks the requesting peer against the owner's allowed peers. The
+employee connects their own NetBird device using the same account.
+
+Sextant manages the VM fleet configuration through a private Forgejo repository.
+Its remote validation gate checks changes before promotion. The guest applies
+fleet revisions and runs the desktop with Firefox pointing to the Portal,
+Nextcloud Files and the NetBird graphical client. Argo CD deploys Sextant and
+its External Secrets from `gitops/`. The installer creates a separate Forgejo
+bot and Authentik OIDC provider for Sextant. Administrators assign Sextant
+roles through the Authentik groups described in the installation guide.
+
+See the [DAWO VM installation guide](dawo-vm-installatie.md) for prerequisites,
+release selection and acceptance checks. Physical laptop provisioning remains
+a separate future phase.
+
 ## Runtime Guarantees
 
 - Queue recovery marks orphaned `running` jobs as failed on worker startup.
