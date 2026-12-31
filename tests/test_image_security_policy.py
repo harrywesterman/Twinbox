@@ -13,6 +13,12 @@ from image_matrix import IMAGE_SPECS, image_catalog, workflow_outputs  # noqa: E
 from published_image_issue import decide_issue, load_findings, render_body  # noqa: E402
 
 
+def test_twinbox_agents_ws_lockfile_includes_security_fix():
+    lockfile = json.loads((ROOT / "twinbox-agents/package-lock.json").read_text(encoding="utf-8"))
+    version = lockfile["packages"]["node_modules/ws"]["version"]
+    assert tuple(map(int, version.split("."))) >= (8, 23, 4)
+
+
 def test_cve_pins_are_full_patched_versions_in_both_build_and_runtime_stages():
     dockerfiles = [
         "manager-api/Dockerfile",
